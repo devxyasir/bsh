@@ -1,0 +1,653 @@
+[
+  {
+    "category": "headwear",
+    "id": "126",
+    "name": "Assistant manager",
+    "price": "90000000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "124",
+    "name": "Recharge 10$ Avatar Frame",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "119",
+    "name": "Recharge 1000$ Avatar Frame",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "114",
+    "name": "Recharge 500$ Avatar Frame",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "109",
+    "name": "Recharge 300$ Avatar Frame",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "105",
+    "name": "Recharge 100$ Avatar Frame",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "101",
+    "name": "Recharge 50$ Avatar Frame",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "96",
+    "name": "Recharge 3000$ Avatar Frame",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "95",
+    "name": "Merchant reseller ",
+    "price": "9000000000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "94",
+    "name": "CS LEADER ",
+    "price": "9000000000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "91",
+    "name": "Agency",
+    "price": "9000000000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "90",
+    "name": "South Asia manager",
+    "price": "9000000000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "89",
+    "name": "CS Team",
+    "price": "9000000000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "88",
+    "name": "super admin 2",
+    "price": "9000000000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "87",
+    "name": "Admin 1",
+    "price": "9000000000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "86",
+    "name": "Manager 1",
+    "price": "9000000000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "85",
+    "name": "Official Team",
+    "price": "9000000000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "84",
+    "name": "Super admin 1",
+    "price": "9000000000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "83",
+    "name": "Coins saller 1",
+    "price": "9000000000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "82",
+    "name": "Mr Boss",
+    "price": "9000000000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "81",
+    "name": "CEO",
+    "price": "9000000000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "80",
+    "name": "Rozly",
+    "price": "5000000000.02",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "78",
+    "name": "Red crown 👑",
+    "price": "30000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "74",
+    "name": "Cs frame",
+    "price": "999999999999.98",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "71",
+    "name": "Gold frame 2",
+    "price": "100000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "70",
+    "name": "Gold frame 2",
+    "price": "50000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "69",
+    "name": "Gold frame",
+    "price": "230000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "68",
+    "name": "Blue Frame",
+    "price": "100000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "67",
+    "name": "Cool",
+    "price": "50000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "44",
+    "name": "2026",
+    "price": "500000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "22",
+    "name": "Official reseller",
+    "price": "9000000000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "21",
+    "name": "Merchant reseller",
+    "price": "9000000000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "20",
+    "name": "Koja official",
+    "price": "900000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "19",
+    "name": "TOP1 recharge",
+    "price": "900000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "18",
+    "name": "Super admin ",
+    "price": "900000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "17",
+    "name": "CP top 2",
+    "price": "9000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "16",
+    "name": "CP Top 1",
+    "price": "9000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "15",
+    "name": "BD",
+    "price": "90000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "14",
+    "name": "admin ",
+    "price": "900000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "11",
+    "name": "BD Admin",
+    "price": "9000000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "10",
+    "name": "country Head",
+    "price": "900000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "9",
+    "name": "Official Host ",
+    "price": "90000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "8",
+    "name": "Super Coins Saller ",
+    "price": "9000000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "6",
+    "name": "Official Coins Saller ",
+    "price": "9000000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "5",
+    "name": "TOP 2 Agency ",
+    "price": "9000000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "4",
+    "name": "Top 1 agency ",
+    "price": "9000000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "3",
+    "name": "official ",
+    "price": "9000000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "2",
+    "name": "official Pak",
+    "price": "900000000.00",
+    "status": "active"
+  },
+  {
+    "category": "headwear",
+    "id": "1",
+    "name": "Manager",
+    "price": "9000000000000.00",
+    "status": "active"
+  },
+  {
+    "category": "ride",
+    "id": "127",
+    "name": "Ziddi Entry ",
+    "price": "5000000.00",
+    "status": "active"
+  },
+  {
+    "category": "ride",
+    "id": "121",
+    "name": "Recharge 1000$ Chariot Mount",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "ride",
+    "id": "116",
+    "name": "Recharge 500$ Pegasus Mount",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "ride",
+    "id": "112",
+    "name": "Recharge 300$ Sports Car",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "ride",
+    "id": "107",
+    "name": "Recharge 100$ Luxury Yacht",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "ride",
+    "id": "103",
+    "name": "Recharge 50$ Vehicle",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "ride",
+    "id": "98",
+    "name": "Recharge 3000$ Dragon Mount",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "ride",
+    "id": "59",
+    "name": "Ride",
+    "price": "500000.00",
+    "status": "active"
+  },
+  {
+    "category": "ride",
+    "id": "58",
+    "name": "Ride",
+    "price": "200000.00",
+    "status": "active"
+  },
+  {
+    "category": "ride",
+    "id": "51",
+    "name": "Dragon ",
+    "price": "500000.00",
+    "status": "active"
+  },
+  {
+    "category": "ride",
+    "id": "50",
+    "name": "Drozly chat Car",
+    "price": "5000000.00",
+    "status": "active"
+  },
+  {
+    "category": "ride",
+    "id": "46",
+    "name": "Lion ",
+    "price": "15000000.00",
+    "status": "active"
+  },
+  {
+    "category": "ride",
+    "id": "39",
+    "name": "Sports car",
+    "price": "900000.00",
+    "status": "active"
+  },
+  {
+    "category": "ride",
+    "id": "38",
+    "name": "Shadow Speed",
+    "price": "5000000.00",
+    "status": "active"
+  },
+  {
+    "category": "ride",
+    "id": "36",
+    "name": "Royal Cruiser",
+    "price": "9999999.00",
+    "status": "active"
+  },
+  {
+    "category": "ride",
+    "id": "35",
+    "name": "Thunder Rider",
+    "price": "180000.00",
+    "status": "active"
+  },
+  {
+    "category": "ride",
+    "id": "34",
+    "name": "Solar King",
+    "price": "99999999.00",
+    "status": "active"
+  },
+  {
+    "category": "ride",
+    "id": "33",
+    "name": "Elf Queen",
+    "price": "10000000.00",
+    "status": "active"
+  },
+  {
+    "category": "ride",
+    "id": "32",
+    "name": "Fire Dragon",
+    "price": "1000000.00",
+    "status": "active"
+  },
+  {
+    "category": "ride",
+    "id": "31",
+    "name": "red Dragon",
+    "price": "500000.00",
+    "status": "active"
+  },
+  {
+    "category": "ride",
+    "id": "29",
+    "name": "Rolls-Royce",
+    "price": "100000000.00",
+    "status": "active"
+  },
+  {
+    "category": "ride",
+    "id": "24",
+    "name": "Sport Car",
+    "price": "90000000.00",
+    "status": "active"
+  },
+  {
+    "category": "bubble",
+    "id": "125",
+    "name": "Recharge 10$ Chat Bubble",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "bubble",
+    "id": "120",
+    "name": "Recharge 1000$ Chat Bubble",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "bubble",
+    "id": "115",
+    "name": "Recharge 500$ Chat Bubble",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "bubble",
+    "id": "110",
+    "name": "Recharge 300$ Chat Bubble",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "bubble",
+    "id": "106",
+    "name": "Recharge 100$ Chat Bubble",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "bubble",
+    "id": "102",
+    "name": "Recharge 50$ Chat Bubble",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "bubble",
+    "id": "97",
+    "name": "Recharge 3000$ Chat Bubble",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "bubble",
+    "id": "43",
+    "name": "King",
+    "price": "120000.00",
+    "status": "active"
+  },
+  {
+    "category": "bubble",
+    "id": "42",
+    "name": "Happy birthday",
+    "price": "1500000.00",
+    "status": "active"
+  },
+  {
+    "category": "bubble",
+    "id": "41",
+    "name": "Bangladesh",
+    "price": "1300000.00",
+    "status": "active"
+  },
+  {
+    "category": "bubble",
+    "id": "40",
+    "name": "Afghanistan",
+    "price": "1000000.00",
+    "status": "active"
+  },
+  {
+    "category": "bubble",
+    "id": "27",
+    "name": "welcome",
+    "price": "1000.00",
+    "status": "active"
+  },
+  {
+    "category": "others",
+    "id": "123",
+    "name": "Recharge 1000$ VIP3 Crest",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "others",
+    "id": "122",
+    "name": "Recharge 1000$ Radiant Wings",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "others",
+    "id": "118",
+    "name": "Recharge 500$ VIP2 Crest",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "others",
+    "id": "117",
+    "name": "Recharge 500$ Fire Wings",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "others",
+    "id": "113",
+    "name": "Recharge 300$ VIP Crest",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "others",
+    "id": "111",
+    "name": "Recharge 300$ Celestial Wings",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "others",
+    "id": "108",
+    "name": "Recharge 100$ Wings",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "others",
+    "id": "104",
+    "name": "Recharge 50$ Wings",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "others",
+    "id": "100",
+    "name": "Recharge 3000$ VIP4 Crest",
+    "price": "0.00",
+    "status": "active"
+  },
+  {
+    "category": "others",
+    "id": "99",
+    "name": "Recharge 3000$ Gold Wings",
+    "price": "0.00",
+    "status": "active"
+  }
+]
