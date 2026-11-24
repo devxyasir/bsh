@@ -76,7 +76,7 @@ function copyText(text, label = 'Copied to clipboard!') {
 
 // Quick action to populate input fields across tabs
 function useUserId(uid) {
-  const targetInputs = ['uid_own', 'xfer_from', 'exch_uid', 'grant_uid', 'bcast_uid', 'bp_uid', 'gift_uid', 'games_uid', 'games2_uid', 'games3_uid', 'games4_uid'];
+  const targetInputs = ['bdg_uid', 'uid_own', 'xfer_from', 'exch_uid', 'grant_uid', 'bcast_uid', 'bp_uid', 'gift_uid', 'games_uid', 'games2_uid', 'games3_uid', 'games4_uid'];
   let filled = 0;
   targetInputs.forEach(id => {
     const input = document.getElementById(id);
@@ -1526,6 +1526,26 @@ function viewTools() {
         ${outH('gift')}
       </div>
 
+      <div class="card">
+        <h3><span>Badges — assign to any user</span> <span class="chip err">no auth</span></h3>
+        <p class="desc"><code>badge_api.php</code> exposes the catalogue plus <code>action=assign</code> and
+        <code>action=unassign</code> with only <code>user_id</code> + <code>badge_id</code>. Staff role badges and
+        recharge medals can be added or removed on any account without a session.</p>
+        <div class="row">
+          <div><label>user_id</label><input id="bdg_uid" value="90099450"></div>
+          <div><label>Badge</label>
+            <select id="bdg_select"><option value="">Load the catalogue first…</option></select>
+          </div>
+        </div>
+        <div class="inline">
+          <button class="secondary" onclick="badgeLoad()">Load catalogue</button>
+          <button onclick="badgeAssign()">Assign badge</button>
+          <button class="danger" onclick="badgeUnassign()">Remove badge</button>
+        </div>
+        ${outH('bdg')}
+        ${outH('bdg_list')}
+      </div>
+
       <div class="card" style="grid-column: 1 / -1;">
         <h3><span> Raw Endpoint Agent</span> <span class="chip accent">Custom Request</span></h3>
         <p class="desc">Forward any arbitrary request through the local proxy to <code>https://bigstarvoice.online</code>. Results automatically formatted in tables/cards.</p>
@@ -1544,6 +1564,73 @@ function viewTools() {
     </div>
   </div>`;
 }
+
+/* =========================================================================
+   Badges (badge_api.php) — catalogue, assign, unassign
+   ========================================================================= */
+
+const BADGE_STATE = { list: [] };
+
+async function badgeApi(fields) {
+  const body = new URLSearchParams(fields).toString();
+  const r = await fetch('/api/proxy', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ path: 'badge_api.php', method: 'POST', auth: 'none', body }),
+  });
+  const raw = await r.text();
+  let parsed = raw;
+  try { parsed = JSON.parse(raw); } catch (e) {}
+  return { status: r.status, ok: r.ok, body: parsed, raw };
+}
+
+async function badgeLoad() {
+  const listEl = document.getElementById('out_bdg_list');
+  if (listEl) listEl.innerHTML = '<div class="status info"><span class="dot"></span>Loading badge catalogue…</div>';
+
+  const uid = (document.getElementById('bdg_uid') || {}).value || '';
+  const res = await badgeApi({ action: 'list', user_id: uid });
+  const list = (res.body && res.body.badges) || [];
+  BADGE_STATE.list = list;
+
+  const sel = document.getElementById('bdg_select');
+  if (sel) {
+    const prev = sel.value;
+    sel.innerHTML = list.length
+      ? list.map(b => '<option value="' + esc(b.id) + '">' + esc(b.name) + ' · #' + esc(b.id) + ' · ' + esc(b.assigned_users) + ' users</option>').join('')
+      : '<option value="">No badges returned</option>';
+    if (prev && list.some(b => String(b.id) === String(prev))) sel.value = prev;
+  }
+
+  if (list.length) {
+    renderSmartTable('out_bdg_list', list.map(b => ({
+      id: b.id,
+      badge: b.name,
+      assigned_users: b.assigned_users,
+      asset: b.badge_url,
+    })), { status: res.status, note: 'Badge catalogue · ' + list.length });
+  } else {
+    renderApiResponse('out_bdg_list', res);
+  }
+  return res;
+}
+
+async function badgeMutate(action) {
+  const uid = (document.getElementById('bdg_uid') || {}).value || '';
+  const sel = document.getElementById('bdg_select');
+  const bid = (sel && sel.value) || '';
+  if (!uid || !bid) { showToast('Pick a user id and a badge first'); return; }
+
+  const meta = BADGE_STATE.list.find(b => String(b.id) === String(bid)) || {};
+  const res = await badgeApi({ action, user_id: uid, badge_id: bid });
+  renderApiResponse('out_bdg', res, {
+    note: action + ': ' + (meta.name || ('#' + bid)) + ' → user ' + uid,
+  });
+  if (res.body && res.body.status === 'success') setTimeout(badgeLoad, 700);
+}
+
+function badgeAssign() { return badgeMutate('assign'); }
+function badgeUnassign() { return badgeMutate('unassign'); }
 
 /* =========================================================================
    Application Bootstrap & Tab Bar Setup

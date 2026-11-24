@@ -20,11 +20,13 @@ const ICO_PATHS = {
   building: '<rect width="16" height="20" x="4" y="2" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/>',
   handshake: '<path d="m11 17 2 2a1 1 0 1 0 3-3"/><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.9-3.9a3 3 0 0 0-4.2 0l-.9.9a1 1 0 1 1-3-3l2.8-2.8a5.8 5.8 0 0 1 7.1-.9l.5.3a2 2 0 0 0 1.4.2L21 4"/><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3"/>',
   message: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+  door: '<path d="M13 4h3a2 2 0 0 1 2 2v14"/><path d="M2 20h3"/><path d="M13 20h9"/><path d="M10 12v.01"/><path d="M13 4.6v14.8a1 1 0 0 1-1.2 1L5 19V5l6.8-1.4a1 1 0 0 1 1.2 1z"/>',
   sliders: '<path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M1 14h6"/><path d="M9 8h6"/><path d="M17 16h6"/>',
   refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.8 9.8 0 0 1 6.7 2.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.8 9.8 0 0 1-6.7-2.7L3 16"/><path d="M3 21v-5h5"/>',
   menu: '<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>',
   chevrons: '<path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/>',
   chevronsRight: '<path d="m13 17 5-5-5-5"/><path d="m6 17 5-5-5-5"/>',
+  award: '<circle cx="12" cy="8" r="6"/><path d="M15.5 13.5 17 22l-5-3-5 3 1.5-8.5"/>',
   star: '<path d="M12 2.5l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.9 5.9 20.6l1.4-6.8L2.2 9.6l6.9-.8z"/>',
   bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   trash: '<path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/>',
@@ -38,28 +40,25 @@ function ico(name, cls) {
 
 const NAV = [
   { title: 'Overview', items: [{ tab: 'dashboard', label: 'Dashboard', icon: 'grid' }] },
-  { title: 'Management', items: [
-    { tab: 'mall', label: 'Mall Items', icon: 'tag' },
-    { tab: 'gifts', label: 'Gift Store', icon: 'gift' },
-    { tab: 'users', label: 'Users Dump', icon: 'users' },
-    { tab: 'economy', label: 'Economy', icon: 'coins' },
+  { title: 'Commerce', items: [
+    { tab: 'mall', label: 'Mall', icon: 'tag' },
+    { tab: 'gifts', label: 'Gifts & Live', icon: 'gift' },
+    { tab: 'economy', label: 'Economy & Coins', icon: 'coins' },
   ] },
-  { title: 'Activity', items: [
-    { tab: 'games', label: 'Games', icon: 'gamepad' },
-    { tab: 'broadcast', label: 'Broadcast', icon: 'megaphone' },
-  ] },
-  { title: 'Social', items: [
+  { title: 'Community', items: [
+    { tab: 'rooms', label: 'Rooms', icon: 'door' },
     { tab: 'chat', label: 'Chat', icon: 'message' },
     { tab: 'friends', label: 'Friends', icon: 'handshake' },
-    { tab: 'giftws', label: 'Room Gifts', icon: 'radio' },
+    { tab: 'broadcast', label: 'Broadcast', icon: 'megaphone' },
   ] },
-  { title: 'Finance', items: [
-    { tab: 'coinseller', label: 'Coin Seller', icon: 'wallet' },
-    { tab: 'gamewallet', label: 'Game Wallet', icon: 'database' },
+  { title: 'Players', items: [
+    { tab: 'users', label: 'Users', icon: 'users' },
+    { tab: 'badges', label: 'Badges & VIP', icon: 'award' },
+    { tab: 'agency', label: 'Agency', icon: 'building' },
+    { tab: 'account', label: 'Account & Region', icon: 'user' },
   ] },
-  { title: 'Partners', items: [{ tab: 'agency', label: 'Agency', icon: 'building' }] },
-  { title: 'Account', items: [{ tab: 'account', label: 'Account & Region', icon: 'user' }] },
-  { title: 'Utilities', items: [
+  { title: 'System', items: [
+    { tab: 'games', label: 'Games', icon: 'gamepad' },
     { tab: 'sql', label: 'SQLi Workbench', icon: 'database' },
     { tab: 'tools', label: 'Tools', icon: 'wrench' },
     { tab: 'editor', label: 'Table Editor', icon: 'table' },
@@ -68,19 +67,20 @@ const NAV = [
 
 const NAV_DESC = {
   dashboard: 'Target, account and quick access to every workspace.',
-  mall: 'Catalog, pricing and item actions.',
-  gifts: 'Gift catalog with assets and coin prices.',
-  users: 'Directory search and account records.',
-  economy: 'Balances, transactions and currency tests.',
+  mall: 'Catalog, item CRUD, grants and user inventory.',
+  gifts: 'Gift catalog, sending and the live room gift socket.',
+  users: 'Directory, bulk fans and account records.',
+  economy: 'Balances, transfers, coin seller and game wallet.',
   games: 'Provider sessions and game wallets.',
   broadcast: 'Compose, send and review broadcasts.',
   chat: 'Inboxes, transcripts and live messages.',
+  rooms: 'Browse rooms and control mic seats.',
   friends: 'Friend lists, requests and removals.',
   giftws: 'Room gift socket and live events.',
-  coinseller: 'Seller records and coin inventory.',
-  gamewallet: 'Signed provider wallet requests.',
+
   agency: 'Agencies, members and commissions.',
   account: 'Profile, region and contact fields.',
+  badges: 'Badge catalogue, assignments and VIP/SVIP status.',
   sql: 'Injection oracle and database explorer.',
   tools: 'Themes, backpacks, grants and raw HTTP.',
   editor: 'Fetch and edit table rows directly.',

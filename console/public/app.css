@@ -337,6 +337,8 @@ body.sb-collapsed .sb-collapse svg { transform: rotate(180deg); }
   text-transform: uppercase;
   color: var(--dimmer);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .page-title {
   margin: 0;
@@ -346,6 +348,8 @@ body.sb-collapsed .sb-collapse svg { transform: rotate(180deg); }
   letter-spacing: -0.15px;
   color: var(--text);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .top-right { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; flex-wrap: nowrap; justify-content: flex-end; min-width: 0; }
@@ -1113,6 +1117,104 @@ hr {
 .combo-picked.has { color: var(--accent); font-weight: 600; }
 .combo-empty { padding: 12px; text-align: center; color: var(--muted); font-size: 12px; }
 
+/* ---------- card switcher (one card at a time) ---------- */
+
+.subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.subtab {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font: 600 11.5px/1 var(--font-body);
+  box-shadow: none;
+  white-space: nowrap;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.subtab:hover {
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.subtab.active {
+  background: var(--accent-soft);
+  border-color: #E4C8B9;
+  color: #94503B;
+}
+
+.cards.filtered { grid-template-columns: minmax(0, 1fr); }
+.cards.filtered > .card { display: none; }
+.cards.filtered > .card.subtab-active { display: flex; }
+
+/* ---------- room seat board ---------- */
+
+.seat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.seat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  height: auto;
+  min-height: 62px;
+  padding: 8px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  font-weight: 400;
+  box-shadow: none;
+  position: relative;
+}
+.seat:hover { background: var(--surface-3); border-color: var(--border-strong); }
+.seat.empty { border-style: dashed; background: #FCFAF4; }
+.seat.occ { background: var(--accent-soft); border-color: #E8D2C6; }
+.seat.locked { background: var(--warn-bg); border-color: var(--warn-border); }
+.seat.locked .seat-user { color: #7D5F22; }
+.seat .seat-num {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--dimmer);
+}
+.seat .seat-user {
+  font-size: 12px;
+  font-weight: 600;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.seat .seat-meta {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.seat.empty .seat-user { margin-top: 10px; }
+
 /* ---------- toasts ---------- */
 
 #toast-container {
@@ -1324,3 +1426,27 @@ hr {
   .card { padding: 16px; }
   .row { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* merged tabs kept in DOM only to satisfy their mount guards */
+.reorg-hidden { display: none !important; }
+
+/* ---------- room live chat / voice ---------- */
+.rv-feed {
+  height: 240px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #FBF8F1;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+}
+.rv-line { line-height: 1.45; word-break: break-word; }
+.rv-line b { color: var(--text); font-weight: 600; }
+.rv-text { color: var(--text-body); }
+.rv-time { color: var(--dimmer); font-size: 10.5px; margin-left: 6px; font-family: var(--font-mono); }
+.rv-sys { color: var(--dim); font-size: 11px; font-style: italic; }
+.rv-err { color: var(--err); }
+.rv-audio audio { display: none; }

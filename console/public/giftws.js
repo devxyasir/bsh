@@ -17,7 +17,7 @@ function gwsView() {
 
     <div class="cards">
       <div class="card">
-        <h3><span class="card-title-left">Connect as (identity)</span> <span class="chip err">no auth</span></h3>
+        <h3><span class="card-title-left">Room gift — connect &amp; send</span> <span class="chip err">no auth</span></h3>
         <div class="row">
           <div><label>user_id</label><input id="gw2_uid" value="90099450"></div>
           <div><label>username</label><input id="gw2_uname" value="m222"></div>
@@ -34,12 +34,12 @@ function gwsView() {
             <input type="checkbox" id="gw2_hb" checked style="width:auto;margin:0;"> heartbeat</label>
         </div>
         ${outH('gw2_conn')}
-      </div>
 
-      <div class="card">
+        <hr>
         <h3><span class="card-title-left">Send gift (sender spoof)</span> <span class="chip warn">spends gold</span></h3>
         <p class="desc">Goes out to everyone in the room as a gift announcement. The server debits the
-        <code>sender_id</code> you supply — it is not tied to the socket identity.</p>
+        <code>sender_id</code> you supply — it is not tied to the socket identity.
+        <b>If the socket is closed, Send connects first and then sends.</b></p>
         <label>Gift</label>
         <div class="combo" data-combo="gifts">
           <input id="gw2_gift_search" class="combo-input" placeholder="Search gifts by name or id…" autocomplete="off" role="combobox" aria-expanded="false">
@@ -54,7 +54,7 @@ function gwsView() {
           <div><label>seat</label><input id="gw2_seat" value="1"></div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="danger" onclick="gwsSend()">Send gift</button>
+          <button class="danger" onclick="gwsSend()">Connect &amp; send gift</button>
           <button class="secondary" onclick="gwsClear()">Clear log</button>
         </div>
         ${outH('gw2_log')}
@@ -146,9 +146,24 @@ function gwsClose() {
   gwsRenderConn('closed');
 }
 
-function gwsSend() {
-  if (!GW2.ws || GW2.ws.readyState !== 1) { gwsLog('not connected — press Connect first'); return; }
+async function gwsWaitOpen(ms) {
+  const start = Date.now();
+  while (Date.now() - start < ms) {
+    if (GW2.ws && GW2.ws.readyState === 1) return true;
+    await new Promise(r => setTimeout(r, 120));
+  }
+  return false;
+}
+
+async function gwsSend() {
   if (!get('gw2_gift')) { gwsLog('select a gift from the list first'); return; }
+  if (!GW2.ws || GW2.ws.readyState !== 1) {
+    gwsLog('not connected — connecting as ' + get('gw2_uid') + ' into room ' + get('gw2_room') + '…');
+    gwsConnect();
+    const ok = await gwsWaitOpen(6000);
+    if (!ok) { gwsLog('connect failed — check user_id/room and the one-socket-per-user rule'); return; }
+    gwsLog('socket open — sending gift');
+  }
   const sockUid = (document.getElementById('gw2_uid') || {}).value || '';
   const sender = (document.getElementById('gw2_sender') || {}).value || '';
   if (sockUid && sender && String(sockUid) !== String(sender)) {

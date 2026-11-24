@@ -122,6 +122,73 @@ function acctView() {
         </div>
         ${outH('ac_preset')}
       </div>
+
+      <div class="card">
+        <h3><span class="card-title-left">Invite &amp; referral</span> <span class="chip err">no auth</span></h3>
+        <p class="desc"><code>invite_api.php</code> → <code>apply_invite</code> binds a user to a code and pays the inviter
+        <b>1,000 gold</b>. Existing accounts qualify and each invitee can be bound once. Bulk mode applies the code to
+        every selected account; binding is permanent (no unbind endpoint).</p>
+        <div class="row">
+          <div><label>Invite code (inviter)</label><input id="inv_code" placeholder="e.g. 85BB83A7"></div>
+          <div><label>Filter users</label><input id="inv_filter" placeholder="name, id, country…" oninput="invRender()"></div>
+        </div>
+        <div class="row">
+          <div><label>Extra user ids (outside the directory)</label><input id="inv_manual" placeholder="comma separated, e.g. 60080090,70036713"></div>
+        </div>
+        <div class="inline">
+          <button onclick="invLoadUsers()">Load users</button>
+          <button class="secondary" onclick="invSelectAll(true)">Select all loaded</button>
+          <button class="secondary" onclick="invSelectAll(false)">Clear</button>
+          <span id="inv_count" class="muted">no users loaded</span>
+        </div>
+        <div class="inline">
+          <button class="danger" onclick="invApplySelected()">Apply code to selected</button>
+          <span id="inv_progress" class="muted"></span>
+        </div>
+        <div id="inv_list" class="table-container" style="max-height:330px;">
+          <div class="empty" style="border:0;">Load users to pick invitees.</div>
+        </div>
+        <div class="row" style="margin-top:6px;">
+          <div><label>user_id (for stats / history)</label><input id="inv_uid" value="70036713"></div>
+        </div>
+        <div class="inline">
+          <button class="secondary" onclick="invStats()">Load stats</button>
+          <button class="secondary" onclick="invHistory()">Invite history</button>
+        </div>
+        ${outH('inv')}
+      </div>
+
+      <div class="card">
+        <h3><span class="card-title-left">Push token (FCM)</span> <span class="chip err">no auth</span></h3>
+        <p class="desc"><code>update_fcm_token.php</code> accepts any <code>user_id</code>; posting a token replaces that
+        account's push target, and posting <b>no token clears it</b>. No token or session is required.</p>
+        <div class="row">
+          <div><label>user_id</label><input id="fcm_uid" value="90099450"></div>
+          <div><label>FCM token (leave empty to clear)</label><input id="fcm_token" placeholder="device token"></div>
+        </div>
+        <div class="inline">
+          <button onclick="fcmSet()">Set / clear token</button>
+          <button class="secondary" onclick="fcmCheck()">Check token state</button>
+        </div>
+        ${outH('fcm')}
+      </div>
+
+      <div class="card">
+        <h3><span class="card-title-left">VIP &amp; SVIP</span> <span class="chip warn">activation blocked</span></h3>
+        <p class="desc">Status is readable for any id. Activation is not possible from the API: <code>vip_management.php</code>
+        <code>assign_vip</code> writes to <code>user_vip_assignments</code>, a table that does not exist, and there is no
+        SVIP activation endpoint. “Attempt” shows the exact server answer.</p>
+        <div class="row">
+          <div><label>user_id</label><input id="vs_uid" value="90099450"></div>
+          <div><label>vip_item_id (attempt)</label><input id="vs_item" value="1"></div>
+        </div>
+        <div class="inline">
+          <button onclick="vsLoad()">Load status</button>
+          <button class="secondary" onclick="vsItems()">List VIP items</button>
+          <button class="danger" onclick="vsAttempt()">Attempt VIP activation</button>
+        </div>
+        ${outH('vs')}
+      </div>
     </div>
   </div>`;
 }
@@ -299,6 +366,282 @@ async function acctChangeId() {
   ].join('&');
   const r = await acctProxy('Admin_Change_User_ID_API.php', body);
   renderApiResponse('out_ac_id', r);
+}
+
+/* ---------- VIP / SVIP ---------- */
+
+async function vsProxy(path, body, method) {
+  const payload = { path, method: method || (body ? 'POST' : 'GET'), auth: 'none' };
+  if (body) payload.body = new URLSearchParams(body).toString();
+  const r = await fetch('/api/proxy', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload),
+  });
+  const raw = await r.text();
+  let parsed = raw;
+  try { parsed = JSON.parse(raw); } catch (e) {}
+  return { status: r.status, ok: r.ok, raw, body: parsed };
+}
+
+async function vsLoad() {
+  const uid = (document.getElementById('vs_uid') || {}).value || '';
+  const res = await vsProxy('get_user_details.php?user_id=' + encodeURIComponent(uid), null, 'GET');
+  const u = (res.body && res.body.user) || null;
+  if (!u) { renderApiResponse('vs', res); return; }
+  renderApiResponse('vs', {
+    status: res.status, ok: true,
+    body: {
+      status: 'success',
+      message: u.username,
+      data: {
+        user_id: u.unique_user_id || u.id,
+        internal_id: u.id,
+        vip_level: u.vip_level,
+        svip_level: u.svip_level,
+        svip_score: u.svip_score,
+        wealth_level: u.wealth_level,
+        sending_level: u.sending_level,
+        receiving_level: u.receiving_level,
+        vip_expiry: (u.svip && u.svip.expires_at) || null,
+      },
+    },
+  }, { note: 'current status' });
+}
+
+async function vsItems() {
+  const res = await vsProxy('vip_management.php', { action: 'get_all_vip', admin_id: 1 });
+  renderApiResponse('vs', res, { note: 'vip items (assign_vip target)' });
+}
+
+async function vsAttempt() {
+  const uid = (document.getElementById('vs_uid') || {}).value || '';
+  const item = (document.getElementById('vs_item') || {}).value || '1';
+  const res = await vsProxy('vip_management.php', {
+    action: 'assign_vip', admin_id: 1, user_id: uid, vip_item_id: item, id: item,
+  });
+  renderApiResponse('vs', res, { note: 'assign_vip user ' + uid + ' · item ' + item });
+}
+
+/* ---------- invite / referral ---------- */
+
+/* ---------- invite: bulk apply ---------- */
+
+const INV = { users: [], selected: new Set(), busy: false };
+
+async function invLoadUsers() {
+  const list = document.getElementById('inv_list');
+  if (list) list.innerHTML = '<div class="status info"><span class="dot"></span>Loading directory…</div>';
+
+  let rows = [];
+  for (const lim of [1000, 500, 200]) {
+    const r = await fetch('/api/proxy', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: 'get_all_users.php?limit=' + lim, method: 'GET', auth: 'static' }),
+    });
+    let d = {};
+    try { d = await r.json(); } catch (e) {}
+    rows = d.users || (d.data && d.data.users) || [];
+    if (rows.length) break;
+  }
+
+  INV.users = rows.map(u => ({
+    internal: String(u.id),
+    pub: String(u.unique_user_id || u.id),
+    name: u.name || '',
+    country: u.country || '',
+  }));
+  invRender();
+}
+
+function invFiltered() {
+  const q = ((document.getElementById('inv_filter') || {}).value || '').toLowerCase().trim();
+  if (!q) return INV.users;
+  return INV.users.filter(u => [u.internal, u.pub, u.name, u.country].join(' ').toLowerCase().indexOf(q) !== -1);
+}
+
+function invRender() {
+  const list = document.getElementById('inv_list');
+  const count = document.getElementById('inv_count');
+  if (!list) return;
+
+  if (!INV.users.length) {
+    list.innerHTML = '<div class="empty" style="border:0;">Load users to pick invitees.</div>';
+    if (count) count.textContent = 'no users loaded';
+    return;
+  }
+
+  const rows = invFiltered();
+  const shown = rows.slice(0, 400);
+  if (count) count.textContent = INV.selected.size + ' selected · ' + rows.length + ' matching · ' + INV.users.length + ' loaded';
+
+  list.innerHTML =
+    '<table class="table"><thead><tr>' +
+      '<th style="width:34px;"><input type="checkbox" style="width:15px;height:15px;" onchange="invSelectAll(this.checked)"></th>' +
+      '<th>user_id</th><th>name</th><th>country</th></tr></thead><tbody>' +
+    shown.map(u => '<tr>' +
+      '<td><input type="checkbox" style="width:15px;height:15px;" data-inv="' + esc(u.internal) + '"' +
+        (INV.selected.has(u.internal) ? ' checked' : '') + ' onchange="invToggle(this)"></td>' +
+      '<td>' + esc(u.pub) + '</td><td>' + esc(u.name) + '</td><td>' + esc(u.country) + '</td>' +
+      '</tr>').join('') +
+    '</tbody></table>' +
+    (rows.length > shown.length ? '<div class="desc small" style="padding:8px 10px;">Showing 400 of ' + rows.length + ' — filter to narrow.</div>' : '');
+}
+
+function invToggle(cb) {
+  const id = cb.getAttribute('data-inv');
+  if (!id) return;
+  if (cb.checked) INV.selected.add(id);
+  else INV.selected.delete(id);
+  const count = document.getElementById('inv_count');
+  if (count) count.textContent = INV.selected.size + ' selected · ' + invFiltered().length + ' matching · ' + INV.users.length + ' loaded';
+}
+
+function invSelectAll(on) {
+  invFiltered().forEach(u => { if (on) INV.selected.add(u.internal); else INV.selected.delete(u.internal); });
+  invRender();
+}
+
+function invProgress(t) {
+  const el = document.getElementById('inv_progress');
+  if (el) el.textContent = t;
+}
+
+async function invApplySelected() {
+  if (INV.busy) { showToast('Already running'); return; }
+  const code = (document.getElementById('inv_code') || {}).value || '';
+  if (!code) { showToast('Enter an invite code'); return; }
+  const manual = String((document.getElementById('inv_manual') || {}).value || '')
+    .split(/[,\s]+/).map(x => x.trim()).filter(Boolean);
+  const ids = [...new Set([...INV.selected, ...manual])];
+  if (!ids.length) { showToast('Select users or enter extra ids'); return; }
+  const warning = 'Apply invite code ' + code + ' to ' + ids.length + ' account(s)?\n\n' +
+    'Each new bind pays the code owner 1,000 gold and is permanent (no unbind API).';
+  if (!confirm(warning)) return;
+  if (ids.length > 50 && !confirm('This will bind ' + ids.length + ' real accounts. Continue?')) return;
+
+  INV.busy = true;
+  let applied = 0, already = 0, invalid = 0, failed = 0, coins = 0;
+  const errors = [];
+
+  for (let i = 0; i < ids.length; i++) {
+    invProgress('applying ' + (i + 1) + ' / ' + ids.length + '…');
+    const res = await invCall({ action: 'apply_invite', user_id: ids[i], invite_code: code });
+    const d = res.body || {};
+    if (d.applied) { applied++; coins += Number(d.coins_awarded || 0); }
+    else if (d.already) already++;
+    else if (/invalid invite code/i.test(String(d.message || ''))) invalid++;
+    else { failed++; if (errors.length < 3) errors.push(ids[i] + ': ' + (d.message || ('HTTP ' + res.status))); }
+    if (i % 8 === 7) await new Promise(r => setTimeout(r, 200));
+  }
+
+  INV.busy = false;
+  invProgress('');
+  renderApiResponse('inv', {
+    status: 200, ok: failed === 0,
+    body: {
+      status: failed ? 'partial' : 'success',
+      message: 'bulk apply finished',
+      data: {
+        code: code, attempted: ids.length, applied: applied, already: already,
+        invalid_code: invalid, failed: failed, coins_awarded: coins,
+      },
+    },
+  }, { note: 'bulk apply · ' + code });
+  if (errors.length) {
+    const out = document.getElementById('out_inv');
+    if (out) out.insertAdjacentHTML('beforeend', '<pre style="margin-top:8px;">' + esc(errors.join('\n')) + '</pre>');
+  }
+  invRender();
+}
+
+async function invCall(body) {
+  const r = await fetch('/api/proxy', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      path: 'invite_api.php', method: 'POST', auth: 'none',
+      body: new URLSearchParams(body).toString(),
+    }),
+  });
+  const raw = await r.text();
+  let parsed = raw;
+  try { parsed = JSON.parse(raw); } catch (e) {}
+  return { status: r.status, ok: r.ok, raw, body: parsed };
+}
+
+async function invStats() {
+  const uid = (document.getElementById('inv_uid') || {}).value || '';
+  const res = await invCall({ action: 'get_user_stats', user_id: uid });
+  renderApiResponse('inv', res, { note: 'stats for ' + uid });
+  const code = res.body && res.body.invite_code;
+  if (code) {
+    const f = document.getElementById('inv_code');
+    if (f && !f.value) f.value = code;
+  }
+}
+
+async function invApply() {
+  const uid = (document.getElementById('inv_uid') || {}).value || '';
+  const code = (document.getElementById('inv_code') || {}).value || '';
+  if (!uid || !code) { showToast('Enter a user id and an invite code'); return; }
+  if (!confirm('Apply invite code ' + code + ' to user ' + uid + '?')) return;
+  const res = await invCall({ action: 'apply_invite', user_id: uid, invite_code: code });
+  renderApiResponse('inv', res, { note: 'apply ' + code + ' → ' + uid });
+}
+
+async function invHistory() {
+  const uid = (document.getElementById('inv_uid') || {}).value || '';
+  const res = await invCall({ action: 'get_invite_history', user_id: uid });
+  renderApiResponse('inv', res, { note: 'invite history for ' + uid });
+}
+
+/* ---------- FCM token ---------- */
+
+async function fcmPost(body) {
+  const r = await fetch('/api/proxy', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      path: 'update_fcm_token.php', method: 'POST', auth: 'none',
+      body: new URLSearchParams(body).toString(),
+    }),
+  });
+  const raw = await r.text();
+  let parsed = raw;
+  try { parsed = JSON.parse(raw); } catch (e) {}
+  return { status: r.status, ok: r.ok, raw, body: parsed };
+}
+
+async function fcmSet() {
+  const uid = (document.getElementById('fcm_uid') || {}).value || '';
+  const token = (document.getElementById('fcm_token') || {}).value || '';
+  if (!uid) { showToast('Enter a user id'); return; }
+  if (!confirm((token ? 'Replace' : 'Clear') + ' the FCM token for user ' + uid + '?')) return;
+
+  const res = await fcmPost(token ? { user_id: uid, fcm_token: token } : { user_id: uid });
+  renderApiResponse('fcm', res, { note: (token ? 'set' : 'clear') + ' token · user ' + uid });
+  if (token) { const f = document.getElementById('fcm_token'); if (f) f.value = ''; }
+}
+
+async function fcmCheck() {
+  const uid = (document.getElementById('fcm_uid') || {}).value || '';
+  const r = await fetch('/api/proxy', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ path: 'get_user_details.php?user_id=' + encodeURIComponent(uid), method: 'GET', auth: 'none' }),
+  });
+  const raw = await r.text();
+  let d = {};
+  try { d = JSON.parse(raw); } catch (e) {}
+  const u = d.user || {};
+  renderApiResponse('fcm', {
+    status: r.status, ok: r.ok,
+    body: {
+      status: u.id ? 'success' : 'error',
+      message: u.username || '',
+      data: {
+        user_id: u.unique_user_id || u.id || uid,
+        has_fcm_token: !!u.fcm_token,
+        last_device_id: u.last_device_id ? 'set' : 'none',
+      },
+    },
+  }, { note: 'token state' });
 }
 
 (function () {
