@@ -434,11 +434,23 @@ function apiIsStat(k, v) {
   return /(gold|diamond|coin|amount|price|balance|usd|total|fee|rate|score|level)/i.test(k);
 }
 
+function apiStatusChip(v) {
+  const s = String(v).toLowerCase();
+  if (/(success|^ok$|active|accepted|friends|delivered|read|complete|verified|enabled)/.test(s)) {
+    return '<span class="chip ok">' + esc(String(v)) + '</span>';
+  }
+  if (/(error|fail|reject|blocked|banned|inactive|deleted|disabled|denied)/.test(s)) {
+    return '<span class="chip err">' + esc(String(v)) + '</span>';
+  }
+  return '<span class="chip warn">' + esc(String(v)) + '</span>';
+}
+
 function apiScalar(k, v) {
   if (v === null || v === undefined) return '<span class="muted">—</span>';
   if (typeof v === 'boolean') {
     return '<span class="chip ' + (v ? 'ok' : '') + '">' + (v ? 'true' : 'false') + '</span>';
   }
+  if (/^status$|_status$|^state$/.test(k)) return apiStatusChip(v);
   const str = String(v);
   if (str.length > 500) {
     return '<span title="' + esc(str) + '">' + esc(str.slice(0, 500)) + '…</span>';

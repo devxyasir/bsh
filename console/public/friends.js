@@ -5,7 +5,7 @@
 function frView() {
   return `
   <div class="view" id="view_friends">
-    <div class="grid">
+    <div class="cards">
 
       <div class="card">
         <h3><span class="card-title-left">Friends of a user</span> <span class="chip err">NO AUTH</span></h3>
@@ -19,6 +19,22 @@ function frView() {
           <button class="secondary" onclick="frLoadRequests()">Load requests</button>
         </div>
         ${outH('fr_list')}
+      </div>
+
+      <div class="card">
+        <h3><span class="card-title-left">Send friend request</span> <span class="chip err">NO AUTH</span></h3>
+        <p class="desc"><code>friend_api.php?action=send_request</code> takes <code>user_id</code> (sender) and
+        <code>target_user_id</code>. No token or session is required, so a request can be sent from any account to any
+        other. The target accepts it in the Requests card below.</p>
+        <div class="row">
+          <div><label>From user_id</label><input id="fr_req_from" value="90099450"></div>
+          <div><label>To user_id</label><input id="fr_req_to" placeholder="e.g. 70036713"></div>
+        </div>
+        <div class="inline">
+          <button onclick="frSendRequest()">Send request</button>
+          <button class="secondary" onclick="frSendAndAccept()">Send + accept (own accounts)</button>
+        </div>
+        ${outH('fr_send')}
       </div>
 
       <div class="card">
@@ -91,6 +107,28 @@ function frStatus(code, text, cls) {
 function frFriendsOf(res) {
   const d = (res.body && res.body.data) || {};
   return d.friends || [];
+}
+
+async function frSendRequest() {
+  const from = (document.getElementById('fr_req_from') || {}).value || '';
+  const to = (document.getElementById('fr_req_to') || {}).value || '';
+  if (!from || !to) { renderApiResponse('fr_send', { status: 400, ok: false, body: { status: 'error', message: 'enter both user ids' } }); return; }
+
+  const res = await frApi({ action: 'send_request', user_id: from, target_user_id: to });
+  const ok = res.body && res.body.status === 'success';
+  renderApiResponse('fr_send', res, { note: ok ? ('request ' + from + ' → ' + to) : 'failed' });
+  if (ok) await frLoadRequests();
+  return res;
+}
+
+async function frSendAndAccept() {
+  const res = await frSendRequest();
+  const rid = res && res.body && res.body.data && res.body.data.request_id;
+  if (!rid) return;
+  const to = (document.getElementById('fr_req_to') || {}).value || '';
+  const acc = await frApi({ action: 'accept_request', user_id: to, request_id: rid });
+  renderApiResponse('fr_send', acc, { note: 'sent + accepted as ' + to + ' · request ' + rid });
+  await frLoadRequests();
 }
 
 async function frLoad() {

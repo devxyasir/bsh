@@ -6,11 +6,21 @@
 
 /* ---------- persistent catalogue cache (mall + gifts) ---------- */
 
-const CATALOG_KEYS = { mall: 'bsCatalog:mall:v1', gifts: 'bsCatalog:gifts:v1' };
+// Cache is namespaced per target domain so switching domains never shows another
+// install's catalogue.
+function catalogHost() {
+  const base = String(window.APP_BASE || '');
+  const host = base.replace(/^https?:\/\//, '').replace(/\/$/, '');
+  return host || 'default';
+}
+
+function catalogKey(kind) {
+  return 'bsCatalog:' + catalogHost() + ':' + kind + ':v1';
+}
 
 function catalogRead(kind) {
   try {
-    const raw = localStorage.getItem(CATALOG_KEYS[kind]);
+    const raw = localStorage.getItem(catalogKey(kind));
     if (!raw) return null;
     const obj = JSON.parse(raw);
     if (!obj || !Array.isArray(obj.rows) || !obj.rows.length) return null;
@@ -25,7 +35,7 @@ function catalogRows(kind) {
 
 function catalogSave(kind, rows) {
   if (!rows || !rows.length) return;
-  try { localStorage.setItem(CATALOG_KEYS[kind], JSON.stringify({ ts: Date.now(), rows })); } catch (e) {}
+  try { localStorage.setItem(catalogKey(kind), JSON.stringify({ ts: Date.now(), rows })); } catch (e) {}
 }
 
 function catalogAge(kind) {
