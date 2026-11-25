@@ -23,7 +23,7 @@ const CONFIG = {
   sessionCookie: process.env.SESSION_COOKIE || 'PHPSESSID=896c8b59d3f3f120ee266f9eac1e3205',
 };
 
-// ---- HTTP Basic auth (every route except /healthz) ----
+// ---- login page + signed session cookie ----
 const AUTH_USER = process.env.CONSOLE_USER || 'admin';
 
 function loadPassword() {
@@ -40,13 +40,146 @@ function loadPassword() {
   return generated;
 }
 
-const AUTH_PASS = loadPassword();
-const AUTH_HEADER = 'Basic ' + Buffer.from(AUTH_USER + ':' + AUTH_PASS).toString('base64');
+function loadSecret() {
+  if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
+  const file = join(__dirname, '.console-secret');
+  try {
+    const saved = readFileSync(file, 'utf8').trim();
+    if (saved) return saved;
+  } catch {}
+  const generated = crypto.randomBytes(32).toString('hex');
+  try { writeFileSync(file, generated + '\n', { mode: 0o600 }); } catch {}
+  return generated;
+}
 
-function isAuthorized(req) {
-  const got = req.headers.authorization || '';
-  if (got.length !== AUTH_HEADER.length) return false;
-  return crypto.timingSafeEqual(Buffer.from(got), Buffer.from(AUTH_HEADER));
+const AUTH_PASS = loadPassword();
+const SESSION_SECRET = loadSecret();
+const SESSION_TTL = 7 * 24 * 3600;
+
+function safeEq(a, b) {
+  const x = Buffer.from(String(a));
+  const y = Buffer.from(String(b));
+  if (x.length !== y.length) return false;
+  return crypto.timingSafeEqual(x, y);
+}
+
+function cookieValue(req, name) {
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i < 0) continue;
+    if (part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return '';
+}
+
+function sign(value) {
+  return crypto.createHmac('sha256', SESSION_SECRET).update(value).digest('base64url');
+}
+
+function makeSession(user) {
+  const payload = Buffer.from(JSON.stringify({
+    u: user, exp: Math.floor(Date.now() / 1000) + SESSION_TTL,
+  })).toString('base64url');
+  return payload + '.' + sign(payload);
+}
+
+function readSession(req) {
+  const raw = cookieValue(req, 'bs_console');
+  const dot = raw.lastIndexOf('.');
+  if (dot < 1) return null;
+  const payload = raw.slice(0, dot);
+  const sig = raw.slice(dot + 1);
+  if (!safeEq(sig, sign(payload))) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString());
+    if (!data.exp || data.exp < Math.floor(Date.now() / 1000)) return null;
+    return data;
+  } catch { return null; }
+}
+
+function isHttps(req) {
+  return !!(req.socket.encrypted ||
+    String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https');
+}
+
+function sessionCookie(req, value, maxAge) {
+  return 'bs_console=' + value + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + maxAge +
+    (isHttps(req) ? '; Secure' : '');
+}
+
+const loginHits = new Map();
+function loginRateLimited(ip) {
+  const now = Date.now();
+  const e = loginHits.get(ip) || { n: 0, t: now };
+  if (now - e.t > 10 * 60 * 1000) { e.n = 0; e.t = now; }
+  e.n += 1;
+  loginHits.set(ip, e);
+  return e.n > 10;
+}
+
+function loginPage(error, user) {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in — Big Star Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#F3F0E8; --surface:#FFFEFA; --text:#30382F; --muted:#77796F; --accent:#B96545; --accent-h:#A5563A; --border:#E4E0D6; --err:#B64D43; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; background:var(--bg);
+         font:400 14px/1.55 Inter, system-ui, sans-serif; color:var(--text); padding:24px; }
+  .wrap { width:100%; max-width:390px; }
+  .brand { display:flex; align-items:center; gap:12px; margin-bottom:22px; }
+  .mark { width:40px; height:40px; border-radius:9px; background:var(--accent); display:grid; place-items:center; color:#fff; }
+  .brand b { font-family:Manrope, sans-serif; font-size:16px; font-weight:800; display:block; line-height:1.2; }
+  .brand span { font-size:12px; color:var(--muted); }
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:26px 24px; box-shadow:0 10px 30px rgba(48,56,47,.07); }
+  h1 { font-family:Manrope, sans-serif; font-size:20px; font-weight:800; margin:0 0 4px; letter-spacing:-.3px; }
+  .sub { color:var(--muted); font-size:12.5px; margin:0 0 20px; }
+  label { display:block; font-size:11.5px; font-weight:600; color:#5F655B; margin:0 0 6px; }
+  input { width:100%; height:40px; padding:0 12px; border:1px solid #DCD6C7; border-radius:7px;
+          background:#fff; font:400 14px Inter, sans-serif; color:var(--text); }
+  input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px rgba(185,101,69,.13); }
+  .field { margin-bottom:14px; }
+  button { width:100%; height:40px; border:1px solid var(--accent); border-radius:7px; background:var(--accent);
+           color:#FFF7F3; font:600 13px Inter, sans-serif; cursor:pointer; margin-top:4px; }
+  button:hover { background:var(--accent-h); border-color:var(--accent-h); }
+  .err { background:#F9ECEA; border:1px solid #E9CFCB; color:#94413A; border-radius:7px;
+         padding:9px 11px; font-size:12.5px; margin-bottom:14px; }
+  .foot { text-align:center; font-size:11px; color:#A3A599; margin-top:16px; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="brand">
+      <div class="mark">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.9 5.9 20.6l1.4-6.8L2.2 9.6l6.9-.8z"/></svg>
+      </div>
+      <div><b>Big Star</b><span>Administration</span></div>
+    </div>
+    <div class="card">
+      <h1>Sign in</h1>
+      <p class="sub">Enter the console credentials to continue.</p>
+      ${error ? `<div class="err">${error}</div>` : ''}
+      <form method="post" action="/login" autocomplete="off">
+        <div class="field">
+          <label for="username">Username</label>
+          <input id="username" name="username" value="${user || ''}" autocomplete="username" required autofocus>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <button type="submit">Sign in</button>
+      </form>
+    </div>
+    <div class="foot">Private console — authorised access only.</div>
+  </div>
+</body>
+</html>`;
 }
 
 // Active upstream target. Switchable from the console header (/api/target).
@@ -162,13 +295,47 @@ const server = http.createServer(async (req, res) => {
     return res.end('ok');
   }
 
-  if (!isAuthorized(req)) {
-    res.writeHead(401, {
-      'www-authenticate': 'Basic realm="Big Star Console", charset="UTF-8"',
-      'content-type': 'text/plain',
+  if (route === '/login') {
+    if (req.method === 'GET') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+      return res.end(loginPage('', ''));
+    }
+    if (req.method === 'POST') {
+      const ip = (req.socket.remoteAddress || '') + '|' + (req.headers['x-forwarded-for'] || '');
+      if (loginRateLimited(ip)) {
+        res.writeHead(429, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+        return res.end(loginPage('Too many attempts. Wait 10 minutes and try again.', ''));
+      }
+      const raw = await readRaw(req);
+      const form = new URLSearchParams(raw);
+      const user = String(form.get('username') || '');
+      const pass = String(form.get('password') || '');
+      if (safeEq(user, AUTH_USER) && safeEq(pass, AUTH_PASS)) {
+        res.writeHead(302, {
+          'set-cookie': sessionCookie(req, makeSession(user), SESSION_TTL),
+          location: '/',
+          'cache-control': 'no-store',
+        });
+        return res.end();
+      }
+      res.writeHead(401, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+      return res.end(loginPage('Wrong username or password.', user.replace(/[<>&"]/g, '')));
+    }
+  }
+
+  if (route === '/logout') {
+    res.writeHead(302, {
+      'set-cookie': sessionCookie(req, '', 0),
+      location: '/login',
       'cache-control': 'no-store',
     });
-    return res.end('Authentication required');
+    return res.end();
+  }
+
+  if (!readSession(req)) {
+    if (route.startsWith('/api/')) return send(401, { error: 'unauthorized' });
+    res.writeHead(302, { location: '/login', 'cache-control': 'no-store' });
+    return res.end();
   }
 
   try {
@@ -407,6 +574,14 @@ const server = http.createServer(async (req, res) => {
     return send(500, { error: String(e) });
   }
 });
+
+function readRaw(req) {
+  return new Promise((resolve) => {
+    let data = '';
+    req.on('data', (c) => (data += c));
+    req.on('end', () => resolve(data));
+  });
+}
 
 function readBody(req) {
   return new Promise((resolve) => {

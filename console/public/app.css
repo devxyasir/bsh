@@ -1450,3 +1450,19 @@ hr {
 .rv-sys { color: var(--dim); font-size: 11px; font-style: italic; }
 .rv-err { color: var(--err); }
 .rv-audio audio { display: none; }
+
+.logout-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 13px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.logout-btn:hover { background: var(--surface-3); color: var(--text); text-decoration: none; }
