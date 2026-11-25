@@ -1,0 +1,13 @@
+{
+  "name": "bigstar-console",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Big Star administration console (Node, zero dependencies)",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node console/server.mjs"
+  }
+}

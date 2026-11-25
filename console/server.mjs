@@ -6,20 +6,48 @@
 
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const PORT = process.env.PORT || 31337;
+const PORT = Number(process.env.PORT || 31337);
+const HOST = process.env.HOST || '0.0.0.0';
 
 const CONFIG = {
-  baseUrl: 'https://bigstarvoice.online',
+  baseUrl: process.env.DEFAULT_TARGET || 'https://bigstarvoice.online',
   userAgent: 'Dart/3.13 (dart:io)',
-  masterToken: 'mySuperSecretStaticToken123',
-  apiToken: '817cbaeb0ef759519acf0f1727cb7c2d',
-  sessionCookie: 'PHPSESSID=896c8b59d3f3f120ee266f9eac1e3205',
+  masterToken: process.env.MASTER_TOKEN || 'mySuperSecretStaticToken123',
+  apiToken: process.env.API_TOKEN || '817cbaeb0ef759519acf0f1727cb7c2d',
+  sessionCookie: process.env.SESSION_COOKIE || 'PHPSESSID=896c8b59d3f3f120ee266f9eac1e3205',
 };
+
+// ---- HTTP Basic auth (every route except /healthz) ----
+const AUTH_USER = process.env.CONSOLE_USER || 'admin';
+
+function loadPassword() {
+  if (process.env.CONSOLE_PASS) return process.env.CONSOLE_PASS;
+  const file = join(__dirname, '.console-password');
+  try {
+    const saved = readFileSync(file, 'utf8').trim();
+    if (saved) return saved;
+  } catch {}
+  const generated = crypto.randomBytes(12).toString('hex');
+  try { writeFileSync(file, generated + '\n', { mode: 0o600 }); } catch {}
+  console.log('No CONSOLE_PASS set — generated password: ' + generated);
+  console.log('(saved to ' + file + '; set CONSOLE_PASS to override)');
+  return generated;
+}
+
+const AUTH_PASS = loadPassword();
+const AUTH_HEADER = 'Basic ' + Buffer.from(AUTH_USER + ':' + AUTH_PASS).toString('base64');
+
+function isAuthorized(req) {
+  const got = req.headers.authorization || '';
+  if (got.length !== AUTH_HEADER.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(got), Buffer.from(AUTH_HEADER));
+}
 
 // Active upstream target. Switchable from the console header (/api/target).
 const DOMAINS = ['https://bigstarvoice.online', 'https://fairystarvoice.online', 'https://kingstarvoice.online'];
@@ -128,6 +156,20 @@ const server = http.createServer(async (req, res) => {
 
   const url = new URL(req.url, `http://localhost:${PORT}`);
   const route = url.pathname;
+
+  if (route === '/healthz') {
+    res.writeHead(200, { 'content-type': 'text/plain' });
+    return res.end('ok');
+  }
+
+  if (!isAuthorized(req)) {
+    res.writeHead(401, {
+      'www-authenticate': 'Basic realm="Big Star Console", charset="UTF-8"',
+      'content-type': 'text/plain',
+      'cache-control': 'no-store',
+    });
+    return res.end('Authentication required');
+  }
 
   try {
     // ---------- static UI ----------
@@ -376,7 +418,8 @@ function readBody(req) {
   });
 }
 
-server.listen(PORT, () => {
-  console.log(`Big Star attack console running at http://localhost:${PORT}`);
+server.listen(PORT, HOST, () => {
+  console.log(`Big Star console listening on http://${HOST}:${PORT}`);
   console.log(`target: ${CONFIG.baseUrl}`);
+  console.log(`auth user: ${AUTH_USER}${process.env.CONSOLE_PASS ? '' : ' (password from .console-password)'}`);
 });
