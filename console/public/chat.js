@@ -81,6 +81,7 @@ function chatView() {
               <option value="both">delete: both accounts</option>
             </select>
             <button class="danger" onclick="chatDelete()">Delete chat</button>
+            <button class="secondary" onclick="chatBlockOpen()">Block / Unblock</button>
             <button class="secondary" onclick="chatReload()">↻ Refresh</button>
           </div>
         </header>
@@ -705,6 +706,12 @@ async function chatEnableNotify() {
   if (Notification.permission === 'granted') { chatNote('notifications already enabled'); return; }
   const p = await Notification.requestPermission();
   chatNote(p === 'granted' ? 'notifications enabled' : 'notifications ' + p);
+}
+
+/* ---------- block / unblock ---------- */
+function chatBlockOpen() {
+  if (!CH.active || !CH.ownerInternal) { chatNote('open a conversation first'); return; }
+  openBlockTool(CH.ownerInternal, CH.active.otherInternal);
 }
 
 /* ---------- delete ---------- */

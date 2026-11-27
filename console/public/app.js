@@ -1287,6 +1287,7 @@ function viewUsers() {
     <div style="display:flex; gap:10px; margin-bottom:14px; align-items:center; flex-wrap:wrap;">
       <button onclick="showUsers()">↻ Refresh Users List</button>
       <button class="secondary" onclick="showUserDb()">Prove Total Count via SQL</button>
+      <button class="secondary" onclick="openBlockTool((document.getElementById('acctId')||{}).value||'', '')">Block / Unblock</button>
       <input id="users_filter" placeholder="Filter by id / name / email (server-side)" style="flex:1; min-width:220px; margin:0;" onkeydown="if(event.key==='Enter')showUsers()">
     </div>
     ${outH('users')}

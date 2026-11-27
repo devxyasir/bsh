@@ -2,3 +2,5 @@
 *.pyc
 console/.console-password
 console/.console-secret
+console/.wm-password
+console/.wm-accounts.json

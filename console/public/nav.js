@@ -49,6 +49,7 @@ const NAV = [
     { tab: 'rooms', label: 'Rooms', icon: 'door' },
     { tab: 'chat', label: 'Chat', icon: 'message' },
     { tab: 'friends', label: 'Friends', icon: 'handshake' },
+    { tab: 'blocks', label: 'Blocks', icon: 'sliders' },
     { tab: 'broadcast', label: 'Broadcast', icon: 'megaphone' },
   ] },
   { title: 'Players', items: [
@@ -76,6 +77,7 @@ const NAV_DESC = {
   chat: 'Inboxes, transcripts and live messages.',
   rooms: 'Browse rooms and control mic seats.',
   friends: 'Friend lists, requests and removals.',
+  blocks: 'Block or unblock any pair; checks direction before toggling.',
   giftws: 'Room gift socket and live events.',
 
   agency: 'Agencies, members and commissions.',

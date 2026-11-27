@@ -23,6 +23,235 @@ const CONFIG = {
   sessionCookie: process.env.SESSION_COOKIE || 'PHPSESSID=896c8b59d3f3f120ee266f9eac1e3205',
 };
 
+// ---- WM Live accounts (multi-account) ----
+// Accounts are added from the WM Daily tab. Credentials live server-side in
+// console/.wm-accounts.json (git-ignored, mode 0600) or in WM_ACCOUNTS. The
+// default single account is seeded from WM_EMAIL + WM_PASSWORD/.wm-password.
+const WM = {
+  base: String(process.env.WM_BASE || 'https://wmlive.microdesk.tech').replace(/\/+$/, ''),
+  email: process.env.WM_EMAIL || 'neverseenbefore942@gmail.com',
+  userId: Number(process.env.WM_USER_ID || 9920761),
+  deviceId: process.env.WM_DEVICE_ID || 'hw-ff26f5cf794a05106712c3aa22cdde0d',
+  appVersion: process.env.WM_APP_VERSION || '1.0.15+18',
+};
+const WM_ACCOUNTS_FILE = join(__dirname, '.wm-accounts.json');
+
+function loadWmPassword() {
+  if (process.env.WM_PASSWORD) return process.env.WM_PASSWORD;
+  try {
+    const saved = readFileSync(join(__dirname, '.wm-password'), 'utf8').trim();
+    if (saved) return saved;
+  } catch {}
+  return '';
+}
+let WM_PASSWORD = loadWmPassword();
+
+function wmNormalize(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const email = String(raw.email || '').trim();
+  const password = String(raw.password || '');
+  const refreshToken = String(raw.refreshToken || '');
+  if (!email || (!password && !refreshToken)) return null;
+  const shortId = raw.shortId !== undefined && raw.shortId !== null ? String(raw.shortId) : '';
+  return {
+    id: String(raw.id || shortId || email),
+    label: String(raw.label || raw.username || email.split('@')[0]),
+    email,
+    password,
+    refreshToken,
+    shortId,
+    username: String(raw.username || ''),
+    createdAt: String(raw.createdAt || new Date().toISOString()),
+  };
+}
+
+function loadWmAccounts() {
+  let list = [];
+  let fileLoaded = false;
+  try {
+    const raw = JSON.parse(readFileSync(WM_ACCOUNTS_FILE, 'utf8'));
+    if (Array.isArray(raw)) {
+      list = raw.map(wmNormalize).filter(Boolean);
+      fileLoaded = true;
+    }
+  } catch {}
+  if (!fileLoaded && process.env.WM_ACCOUNTS) {
+    try {
+      const raw = JSON.parse(process.env.WM_ACCOUNTS);
+      if (Array.isArray(raw)) list = raw.map(wmNormalize).filter(Boolean);
+    } catch {}
+  }
+  if (!fileLoaded && !list.length && WM_PASSWORD) {
+    const seed = wmNormalize({
+      id: String(WM.userId), label: 'm222', email: WM.email,
+      password: WM_PASSWORD, shortId: String(WM.userId), username: 'm222',
+    });
+    if (seed) list.push(seed);
+  }
+  return list;
+}
+
+let wmAccounts = loadWmAccounts();
+let wmRaceBusy = false;
+
+function wmSaveAccounts() {
+  try {
+    writeFileSync(WM_ACCOUNTS_FILE, JSON.stringify(wmAccounts, null, 2) + '\n', { mode: 0o600 });
+  } catch {}
+}
+
+function wmPublicAccount(a) {
+  return {
+    id: a.id,
+    label: a.label,
+    email: a.email,
+    shortId: a.shortId || '',
+    username: a.username || '',
+    hasRefreshToken: !!a.refreshToken,
+  };
+}
+
+function wmFindAccount(id) {
+  if (!id) return wmAccounts[0] || null;
+  const key = String(id);
+  return wmAccounts.find(a =>
+    String(a.id) === key || String(a.shortId) === key || a.email === key
+  ) || null;
+}
+
+function wmHeaders(token) {
+  const h = {
+    'content-type': 'application/json',
+    accept: 'application/json',
+    'user-agent': 'Dart/3.10 (dart:io)',
+    'x-platform': 'android',
+    'x-app-version': WM.appVersion,
+    'x-device-os': 'Android 9 (SDK 28)',
+    'x-device-model': 'samsung SM-N960F',
+    'x-device-id': WM.deviceId,
+    'accept-language': 'en',
+  };
+  if (token) h.authorization = 'Bearer ' + token;
+  return h;
+}
+
+async function wmRequest(path, { method = 'GET', body, token } = {}) {
+  const res = await fetch(WM.base + path, {
+    method,
+    headers: wmHeaders(token),
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  let parsed = text;
+  try { parsed = JSON.parse(text); } catch {}
+  return { status: res.status, body: parsed, raw: text };
+}
+
+function wmApplyUser(account, user, body) {
+  const u = user || {};
+  if (account.shortId && Number(u.shortId) !== Number(account.shortId)) {
+    const e = new Error('Those credentials belong to a different WM account (shortId ' + u.shortId + ').');
+    e.code = 'wm_wrong_account';
+    throw e;
+  }
+  account.shortId = String(u.shortId || account.shortId || '');
+  account.username = u.username || u.displayName || account.username || '';
+  if (!account.label || account.label === account.email) {
+    account.label = account.username || account.label;
+  }
+  if (body.refreshToken) account.refreshToken = String(body.refreshToken);
+  if (wmAccounts.includes(account)) wmSaveAccounts();
+  return {
+    token: body.accessToken,
+    refreshToken: body.refreshToken || account.refreshToken || '',
+    user: u,
+    account,
+  };
+}
+
+async function wmRefresh(account) {
+  if (!account.refreshToken) {
+    const e = new Error('No refresh token is saved for ' + account.email + '. Update the account in the WM Daily tab.');
+    e.code = 'wm_refresh_missing';
+    throw e;
+  }
+  const r = await wmRequest('/api/auth/refresh', {
+    method: 'POST',
+    body: { refreshToken: account.refreshToken },
+  });
+  const body = r.body || {};
+  if (r.status !== 200 || !body.accessToken) {
+    const e = new Error(body.message || ('WM refresh failed for ' + account.email + ' (HTTP ' + r.status + ').'));
+    e.code = body.code || 'wm_refresh_failed';
+    e.status = r.status;
+    throw e;
+  }
+  return wmApplyUser(account, body.user || {}, body);
+}
+
+async function wmLogin(account) {
+  if (!account) {
+    const e = new Error('No WM account is configured. Add one in the WM Daily tab.');
+    e.code = 'wm_account_missing';
+    throw e;
+  }
+
+  let passwordError = null;
+  if (account.password) {
+    const r = await wmRequest('/api/auth/login', {
+      method: 'POST',
+      body: { email: account.email, password: account.password },
+    });
+    const body = r.body || {};
+    if (r.status === 200 && body.accessToken) {
+      return wmApplyUser(account, body.user || {}, body);
+    }
+    passwordError = new Error(body.message || ('WM login failed for ' + account.email + ' (HTTP ' + r.status + ').'));
+    passwordError.code = body.code || 'wm_login_failed';
+    passwordError.status = r.status;
+    if (!account.refreshToken) throw passwordError;
+  }
+
+  if (account.refreshToken) {
+    try {
+      return await wmRefresh(account);
+    } catch (refreshError) {
+      if (passwordError) {
+        const e = new Error(passwordError.message + ' Refresh token also failed: ' + refreshError.message);
+        e.code = passwordError.code || 'wm_login_failed';
+        e.status = passwordError.status;
+        throw e;
+      }
+      throw refreshError;
+    }
+  }
+
+  if (passwordError) throw passwordError;
+  const e = new Error('That WM account has no password or refresh token saved. Update it in the WM Daily tab.');
+  e.code = 'wm_password_missing';
+  throw e;
+}
+
+async function wmLoginById(id) {
+  const account = wmFindAccount(id);
+  if (!account) {
+    const e = new Error('WM account not found. Refresh the account list.');
+    e.code = 'wm_account_missing';
+    throw e;
+  }
+  return wmLogin(account);
+}
+
+async function wmDailyStatus(token) {
+  const r = await wmRequest('/api/daily-rewards/status', { token });
+  return r.body && r.body.data ? r.body.data : null;
+}
+
+async function wmWallet(token) {
+  const r = await wmRequest('/api/profile/wallet', { token });
+  return (r.body && typeof r.body === 'object') ? r.body : {};
+}
+
 // ---- login page + signed session cookie ----
 const AUTH_USER = process.env.CONSOLE_USER || 'admin';
 
@@ -340,7 +569,7 @@ const server = http.createServer(async (req, res) => {
 
   try {
     // ---------- static UI ----------
-    const STATIC_FILES = { '/': 'index.html', '/index.html': 'index.html', '/app.css': 'app.css', '/app.js': 'app.js', '/dx.js': 'dx.js', '/game.js': 'game.js', '/coinseller.js': 'coinseller.js', '/account.js': 'account.js', '/giftws.js': 'giftws.js', '/agency.js': 'agency.js', '/friends.js': 'friends.js', '/chat.js': 'chat.js', '/chat.css': 'chat.css', '/nav.js': 'nav.js', '/picker.js': 'picker.js', '/rooms.js': 'rooms.js', '/reorg.js': 'reorg.js', '/subtabs.js': 'subtabs.js', '/roomlive.js': 'roomlive.js', '/fans.js': 'fans.js', '/leaderboard.js': 'leaderboard.js', '/myfans.js': 'myfans.js', '/credleak.js': 'credleak.js' };
+    const STATIC_FILES = { '/': 'index.html', '/index.html': 'index.html', '/blocks': 'index.html', '/app.css': 'app.css', '/app.js': 'app.js', '/dx.js': 'dx.js', '/game.js': 'game.js', '/coinseller.js': 'coinseller.js', '/account.js': 'account.js', '/giftws.js': 'giftws.js', '/agency.js': 'agency.js', '/friends.js': 'friends.js', '/chat.js': 'chat.js', '/chat.css': 'chat.css', '/nav.js': 'nav.js', '/picker.js': 'picker.js', '/rooms.js': 'rooms.js', '/reorg.js': 'reorg.js', '/subtabs.js': 'subtabs.js', '/roomlive.js': 'roomlive.js', '/fans.js': 'fans.js', '/leaderboard.js': 'leaderboard.js', '/myfans.js': 'myfans.js', '/credleak.js': 'credleak.js', '/blocks.js': 'blocks.js' };
     if (STATIC_FILES[route]) {
       const ext = route.endsWith('.css') ? 'text/css; charset=utf-8' : (route.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8');
       const file = await readFile(join(__dirname, 'public', STATIC_FILES[route]), 'utf8');
@@ -541,6 +770,194 @@ const server = http.createServer(async (req, res) => {
       if (!b.data) return send(400, { error: 'data required' });
       try { return send(200, { ok: true, decoded: gameDecrypt(b.data) }); }
       catch (e) { return send(400, { ok: false, error: String(e) }); }
+    }
+
+    // ---------- WM Live accounts ----------
+    if (route === '/api/wm/accounts') {
+      if (req.method === 'GET') {
+        return send(200, { ok: true, accounts: wmAccounts.map(wmPublicAccount) });
+      }
+      if (req.method !== 'POST') return send(405, { ok: false, error: 'method not allowed' });
+      const b = await readBody(req);
+      if (b.confirm !== 'SAVE') return send(400, { ok: false, code: 'confirm_required', message: 'Send confirm: "SAVE".' });
+      const email = String(b.email || '').trim().toLowerCase();
+      const password = String(b.password || '');
+      const refreshToken = String(b.refreshToken || '').trim();
+      const label = String(b.label || '').trim();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+        return send(400, { ok: false, code: 'invalid_email', message: 'Enter a valid email address.' });
+      }
+      if (!password && !refreshToken) {
+        return send(400, { ok: false, code: 'missing_credentials', message: 'Enter the password or a refresh token.' });
+      }
+      if (password && password.length < 6) {
+        return send(400, { ok: false, code: 'weak_password', message: 'The WM password looks too short.' });
+      }
+      try {
+        const temp = { email, password, refreshToken, shortId: '', username: '' };
+        const { user } = await wmLogin(temp);
+        const savedRefresh = temp.refreshToken || refreshToken;
+        const shortId = String(user.shortId || '');
+        const username = user.username || user.displayName || '';
+        let existing = wmAccounts.find(a => shortId && String(a.shortId) === shortId) ||
+          wmAccounts.find(a => a.email === email) || null;
+        // Remove any stale record with the same shortId/email so the verified
+        // credentials replace it instead of creating a duplicate.
+        wmAccounts = wmAccounts.filter(a =>
+          !(a === existing ||
+            (shortId && String(a.shortId) === shortId) ||
+            a.email === email));
+        const next = {
+          id: shortId || (existing && existing.id) || email,
+          label: label || username || (existing && existing.label) || email.split('@')[0],
+          email,
+          password: password || (existing && existing.password) || '',
+          refreshToken: savedRefresh || (existing && existing.refreshToken) || '',
+          shortId,
+          username,
+          createdAt: (existing && existing.createdAt) || new Date().toISOString(),
+        };
+        wmAccounts.push(next);
+        wmSaveAccounts();
+        return send(200, {
+          ok: true,
+          account: wmPublicAccount(next),
+          accounts: wmAccounts.map(wmPublicAccount),
+        });
+      } catch (e) {
+        return send(e.code === 'wm_password_missing' ? 503 : 400, {
+          ok: false, code: e.code || 'wm_login_failed', message: e.message,
+        });
+      }
+    }
+
+    if (route === '/api/wm/accounts/delete') {
+      if (req.method !== 'POST') return send(405, { ok: false, error: 'method not allowed' });
+      const b = await readBody(req);
+      if (b.confirm !== 'DELETE') return send(400, { ok: false, code: 'confirm_required', message: 'Send confirm: "DELETE".' });
+      const key = String(b.id || '');
+      const before = wmAccounts.length;
+      wmAccounts = wmAccounts.filter(a =>
+        String(a.id) !== key && String(a.shortId) !== key && a.email !== key);
+      if (wmAccounts.length === before) {
+        return send(404, { ok: false, code: 'not_found', message: 'Account not found.' });
+      }
+      wmSaveAccounts();
+      return send(200, { ok: true, accounts: wmAccounts.map(wmPublicAccount) });
+    }
+
+    // ---------- WM Live daily reward booster ----------
+    if (route === '/api/wm/status') {
+      if (req.method !== 'GET') return send(405, { ok: false, error: 'method not allowed' });
+      try {
+        const { token, user, account } = await wmLoginById(url.searchParams.get('accountId') || '');
+        const [status, wallet] = await Promise.all([wmDailyStatus(token), wmWallet(token)]);
+        if (!status) return send(502, { ok: false, code: 'wm_status_failed', message: 'WM did not return daily status.' });
+        const reward = (status.rewards || []).find(r => r.day === status.currentDay) || null;
+        return send(200, {
+          ok: true,
+          account: {
+            id: account.id, label: account.label, email: account.email,
+            shortId: user.shortId, username: user.username, displayName: user.displayName,
+          },
+          coins: wallet.coins ?? null,
+          diamonds: wallet.diamonds ?? null,
+          day: status.currentDay,
+          canClaim: !!status.canClaim,
+          rewardAmount: reward ? reward.amount : null,
+          lastClaimedAt: status.lastClaimedAt || null,
+          nextClaimAvailableAt: status.nextClaimAvailableAt || null,
+          totalClaims: status.totalClaims ?? null,
+          claimedDays: status.claimedDays || [],
+        });
+      } catch (e) {
+        return send(e.code === 'wm_password_missing' ? 503 : (e.code === 'wm_account_missing' ? 400 : 502), {
+          ok: false, code: e.code || 'wm_error', message: e.message,
+        });
+      }
+    }
+
+    // Deprecated single-account setter; the Accounts card replaces it.
+    if (route === '/api/wm/config') {
+      if (req.method !== 'POST') return send(405, { ok: false, error: 'method not allowed' });
+      const b = await readBody(req);
+      if (b.confirm !== 'SET') return send(400, { ok: false, code: 'confirm_required', message: 'Send confirm: "SET".' });
+      const pw = String(b.password || '').trim();
+      if (pw.length < 6) return send(400, { ok: false, code: 'weak_password', message: 'That password looks too short.' });
+      const account = wmAccounts[0];
+      if (!account) return send(400, { ok: false, code: 'wm_account_missing', message: 'Add an account first.' });
+      account.password = pw;
+      WM_PASSWORD = pw;
+      wmSaveAccounts();
+      try { writeFileSync(join(__dirname, '.wm-password'), pw + '\n', { mode: 0o600 }); } catch {}
+      return send(200, { ok: true, configured: true, message: 'Password updated for ' + account.email + '.' });
+    }
+
+    if (route === '/api/wm/daily-race') {
+      if (req.method !== 'POST') return send(405, { ok: false, error: 'method not allowed' });
+      const b = await readBody(req);
+      if (b.confirm !== 'RACE') return send(400, { ok: false, code: 'confirm_required', message: 'Send confirm: "RACE".' });
+      const workers = Math.min(30, Math.max(1, Math.trunc(Number(b.workers) || 10)));
+      const multiplier = Math.min(5, Math.max(1, Math.trunc(Number(b.multiplier) || 1)));
+      const total = Math.min(60, workers * multiplier);
+      if (wmRaceBusy) return send(429, { ok: false, code: 'busy', message: 'A race is already running.' });
+      wmRaceBusy = true;
+      try {
+        const { token, user, account } = await wmLoginById(b.accountId || '');
+        const status = await wmDailyStatus(token);
+        if (!status) return send(502, { ok: false, code: 'wm_status_failed', message: 'WM did not return daily status.' });
+        if (!status.canClaim) {
+          return send(409, {
+            ok: false, code: 'already_claimed',
+            message: 'Already claimed today for ' + (account.label || user.username) + '. The next reset is at 00:00 UTC.',
+            account: { id: account.id, label: account.label, shortId: user.shortId, username: user.username },
+            day: status.currentDay,
+            lastClaimedAt: status.lastClaimedAt || null,
+            nextClaimAvailableAt: status.nextClaimAvailableAt || null,
+            totalClaims: status.totalClaims ?? null,
+          });
+        }
+        const reward = (status.rewards || []).find(r => r.day === status.currentDay) || null;
+        const beforeWallet = await wmWallet(token);
+        const coinsBefore = Number(beforeWallet.coins) || 0;
+        const start = Date.now();
+        const results = await Promise.all(Array.from({ length: total }, async (_, i) => {
+          const r = await wmRequest('/api/daily-rewards/claim', { method: 'POST', body: {}, token });
+          const body = r.body || {};
+          return {
+            i,
+            status: r.status,
+            ok: r.status === 200 && !!body.success,
+            code: body.code || null,
+            message: body.message || null,
+            claimedDay: body.data && body.data.claimedDay || null,
+          };
+        }));
+        const afterWallet = await wmWallet(token);
+        const coinsAfter = Number(afterWallet.coins) || 0;
+        const successes = results.filter(x => x.ok).length;
+        const movements = (afterWallet.movements || [])
+          .filter(m => m.type === 'DAILY_REWARD' && new Date(m.createdAt).getTime() >= start - 5000)
+          .slice(0, 20);
+        return send(200, {
+          ok: true,
+          account: { id: account.id, label: account.label, shortId: user.shortId, username: user.username },
+          day: status.currentDay,
+          rewardAmount: reward ? reward.amount : null,
+          workers, multiplier, totalRequests: total,
+          successes, failures: total - successes,
+          coinsBefore, coinsAfter,
+          gained: coinsAfter - coinsBefore,
+          effectiveMultiplier: successes,
+          results, movements,
+        });
+      } catch (e) {
+        return send(e.code === 'wm_password_missing' ? 503 : (e.code === 'wm_account_missing' ? 400 : 502), {
+          ok: false, code: e.code || 'wm_error', message: e.message,
+        });
+      } finally {
+        wmRaceBusy = false;
+      }
     }
 
     // ---------- generic proxy (any endpoint, any method) ----------
