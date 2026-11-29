@@ -1244,7 +1244,7 @@ const server = http.createServer(async (req, res) => {
 
   try {
     // ---------- static UI ----------
-    const STATIC_FILES = { '/': 'index.html', '/index.html': 'index.html', '/blocks': 'index.html', '/ranking': 'index.html', '/history': 'index.html', '/app.css': 'app.css', '/app.js': 'app.js', '/dx.js': 'dx.js', '/game.js': 'game.js', '/coinseller.js': 'coinseller.js', '/account.js': 'account.js', '/giftws.js': 'giftws.js', '/agency.js': 'agency.js', '/friends.js': 'friends.js', '/chat.js': 'chat.js', '/chat.css': 'chat.css', '/nav.js': 'nav.js', '/picker.js': 'picker.js', '/rooms.js': 'rooms.js', '/reorg.js': 'reorg.js', '/subtabs.js': 'subtabs.js', '/roomlive.js': 'roomlive.js', '/fans.js': 'fans.js', '/leaderboard.js': 'leaderboard.js', '/myfans.js': 'myfans.js', '/credleak.js': 'credleak.js', '/blocks.js': 'blocks.js', '/giftsenders.js': 'giftsenders.js', '/ranking.js': 'ranking.js', '/history.js': 'history.js', '/giftcreator.js': 'giftcreator.js', '/dbadmin.js': 'dbadmin.js', '/visitoradmin.js': 'visitoradmin.js', '/gamewins.js': 'gamewins.js', '/adminops.js': 'adminops.js' };
+    const STATIC_FILES = { '/': 'index.html', '/index.html': 'index.html', '/blocks': 'index.html', '/ranking': 'index.html', '/history': 'index.html', '/app.css': 'app.css', '/app.js': 'app.js', '/dx.js': 'dx.js', '/game.js': 'game.js', '/coinseller.js': 'coinseller.js', '/account.js': 'account.js', '/giftws.js': 'giftws.js', '/agency.js': 'agency.js', '/friends.js': 'friends.js', '/chat.js': 'chat.js', '/chat.css': 'chat.css', '/nav.js': 'nav.js', '/picker.js': 'picker.js', '/rooms.js': 'rooms.js', '/reorg.js': 'reorg.js', '/subtabs.js': 'subtabs.js', '/roomlive.js': 'roomlive.js', '/fans.js': 'fans.js', '/leaderboard.js': 'leaderboard.js', '/myfans.js': 'myfans.js', '/credleak.js': 'credleak.js', '/blocks.js': 'blocks.js', '/giftsenders.js': 'giftsenders.js', '/ranking.js': 'ranking.js', '/history.js': 'history.js', '/giftcreator.js': 'giftcreator.js', '/dbadmin.js': 'dbadmin.js', '/visitoradmin.js': 'visitoradmin.js', '/gamewins.js': 'gamewins.js', '/adminops.js': 'adminops.js', '/apitest.js': 'apitest.js' };
     if (STATIC_FILES[route]) {
       const ext = route.endsWith('.css') ? 'text/css; charset=utf-8' : (route.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8');
       const file = await readFile(join(__dirname, 'public', STATIC_FILES[route]), 'utf8');
@@ -1358,6 +1358,79 @@ const server = http.createServer(async (req, res) => {
         method: 'GET', auth: 'static', timeout: 30000,
       });
       return send(r.status, r.body);
+    }
+
+    // ---------- API tester (authorized app testing) ----------
+    if (route === '/api/awan/call') {
+      const b = await readBody(req);
+      const host = String(b.host || 'api.awanparty.com').toLowerCase();
+      if (!['api.awanparty.com', 'api-2.awanparty.com'].includes(host)) return send(400, { ok: false, error: 'host not allowed' });
+      const path = String(b.path || '');
+      if (!/^\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]{1,300}$/.test(path) || path.includes('..')) return send(400, { ok: false, error: 'invalid path' });
+      const method = String(b.method || 'GET').toUpperCase();
+      if (!['GET', 'POST'].includes(method)) return send(400, { ok: false, error: 'method not allowed' });
+      const token = String(b.token || '').slice(0, 2048);
+      const query = b.query && typeof b.query === 'object' ? b.query : {};
+      const qs = new URLSearchParams();
+      for (const [k, v] of Object.entries(query)) {
+        if (/^[A-Za-z0-9_]{1,40}$/.test(k)) qs.set(k, String(v).slice(0, 200));
+      }
+      const h = {
+        'user-agent': 'Dart/3.12 (dart:io)', 'req-zone': 'Asia/Karachi',
+        'req-sys-origin': 'origin=AWANPARTY;originChild=AWANPARTY',
+        'req-app-intel': 'version=1.1.6;build=30;model=SM-N960F;sysVersion=9;channel=Google',
+        'req-lang': 'en', 'req-version': 'V2', 'req-client': 'Android', 'req-awanparty': 'true',
+        accept: 'application/json',
+      };
+      if (token) h.authorization = 'Bearer ' + token;
+      let payload;
+      if (method === 'POST') { h['content-type'] = 'application/json'; payload = JSON.stringify(b.body ?? {}); }
+      const url = 'https://' + host + path + (qs.toString() ? '?' + qs.toString() : '');
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 20000);
+      try {
+        const res = await fetch(url, { method, headers: h, body: payload, signal: ctrl.signal, redirect: 'manual' });
+        const text = await res.text();
+        let body; try { body = JSON.parse(text); } catch { body = text.slice(0, 20000); }
+        return send(200, { ok: true, url, status: res.status, body, headers: { 'content-type': res.headers.get('content-type') } });
+      } catch (e) {
+        return send(200, { ok: false, url, error: e.name === 'AbortError' ? 'timeout' : String(e.message || e) });
+      } finally { clearTimeout(timer); }
+    }
+    if (route === '/api/awan/scan') {
+      const b = await readBody(req);
+      const token = String(b.token || '').slice(0, 2048);
+      const host = String(b.host || 'api.awanparty.com').toLowerCase();
+      if (!['api.awanparty.com', 'api-2.awanparty.com'].includes(host)) return send(400, { ok: false, error: 'host not allowed' });
+      const paths = (Array.isArray(b.paths) ? b.paths : []).map(p => String(p || '').trim()).filter(p => /^\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]{1,300}$/.test(p) && !p.includes('..')).slice(0, 200);
+      const results = new Array(paths.length).fill(null);
+      let idx = 0;
+      const worker = async () => {
+        while (idx < paths.length) {
+          const i = idx++;
+          const p = paths[i];
+          const h = {
+            'user-agent': 'Dart/3.12 (dart:io)', 'req-zone': 'Asia/Karachi',
+            'req-sys-origin': 'origin=AWANPARTY;originChild=AWANPARTY',
+            'req-app-intel': 'version=1.1.6;build=30;model=SM-N960F;sysVersion=9;channel=Google',
+            'req-lang': 'en', 'req-version': 'V2', 'req-client': 'Android', 'req-awanparty': 'true',
+            accept: 'application/json',
+          };
+          if (token) h.authorization = 'Bearer ' + token;
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 15000);
+          try {
+            const res = await fetch('https://' + host + p, { headers: h, signal: ctrl.signal });
+            const text = await res.text();
+            let d = null; try { d = JSON.parse(text); } catch {}
+            results[i] = { path: p, status: res.status, code: d && d.errorCode, name: d && d.errorCodeName, error: d && d.errorMsg };
+          } catch (e) {
+            results[i] = { path: p, status: 0, error: e.name === 'AbortError' ? 'timeout' : String(e.message || e) };
+          } finally { clearTimeout(timer); }
+        }
+      };
+      await Promise.all([...Array(Math.min(6, paths.length))].map(worker));
+      return send(200, { ok: true, results });
     }
 
     // ---------- DB admin bridge (tokens stay server-side) ----------
