@@ -36,6 +36,7 @@ const DB_ACTIONS = new Set([
   'admin_grant', 'user_ban', 'grant_plan', 'withdraw_review',
   'ranking_review', 'app_setting', 'feedback_reply', 'sync_plans', 'lookups',
   'batch_insert', 'games_list', 'game_win_send', 'game_win_logs',
+  'agency_move', 'requests_list', 'request_action', 'notifications_list', 'notify_user',
 ]);
 
 async function dbAdminCall(domain, action, payload = {}) {
@@ -1038,35 +1039,25 @@ async function bulkMoveAgencies({ agencies, targetUserId, dryRun, changeCreator,
       } catch (e) {}
     }
 
-    const form = {
-      action: 'update',
-      agency_id: id,
-      agency_name: name || ('Agency ' + id),
-      user_id: target,
-    };
-    if (country) form.country = country;
-    if (logo) form.logo_url = logo;
-    if (changeCreator && newCreator) {
-      form.created_by_admin_id = String(newCreator);
-      form.admin_id = String(newCreator);
-    }
-
+    const dbDomain = /fairystar/i.test(TARGET) ? 'fairy' : (/kingstar/i.test(TARGET) ? 'king' : 'bigstar');
     let r;
     try {
-      r = await forward('/agency_manager.php', { method: 'POST', form, auth: 'static', timeout: 20000 });
+      const payload = { agency_id: Number(id), user_id: Number(target) };
+      if (changeCreator && newCreator) payload.bd_admin_id = Number(newCreator);
+      r = await dbAdminCall(dbDomain, 'agency_move', payload);
     } catch (e) {
       results.push({ id, name, target, ok: false, error: e.message || String(e) });
       agencyLog('move-error', id, target, name, 0, { error: e.message || String(e) });
       continue;
     }
-    const body = r.body || {};
+    const body = { before: r.before, after: r.after };
     results.push({
       id,
       name,
       target,
       status: r.status,
-      ok: !!(body.status === 'success'),
-      message: body.message || '',
+      ok: !!r.ok,
+      message: r.ok ? 'owner ' + ((r.before || {}).user_id) + ' → ' + ((r.after || {}).user_id) : (r.error || ''),
       body,
     });
     agencyLog('move', id, target, name, r.status, body);
@@ -1253,7 +1244,7 @@ const server = http.createServer(async (req, res) => {
 
   try {
     // ---------- static UI ----------
-    const STATIC_FILES = { '/': 'index.html', '/index.html': 'index.html', '/blocks': 'index.html', '/ranking': 'index.html', '/history': 'index.html', '/app.css': 'app.css', '/app.js': 'app.js', '/dx.js': 'dx.js', '/game.js': 'game.js', '/coinseller.js': 'coinseller.js', '/account.js': 'account.js', '/giftws.js': 'giftws.js', '/agency.js': 'agency.js', '/friends.js': 'friends.js', '/chat.js': 'chat.js', '/chat.css': 'chat.css', '/nav.js': 'nav.js', '/picker.js': 'picker.js', '/rooms.js': 'rooms.js', '/reorg.js': 'reorg.js', '/subtabs.js': 'subtabs.js', '/roomlive.js': 'roomlive.js', '/fans.js': 'fans.js', '/leaderboard.js': 'leaderboard.js', '/myfans.js': 'myfans.js', '/credleak.js': 'credleak.js', '/blocks.js': 'blocks.js', '/giftsenders.js': 'giftsenders.js', '/ranking.js': 'ranking.js', '/history.js': 'history.js', '/giftcreator.js': 'giftcreator.js', '/dbadmin.js': 'dbadmin.js', '/visitoradmin.js': 'visitoradmin.js', '/gamewins.js': 'gamewins.js' };
+    const STATIC_FILES = { '/': 'index.html', '/index.html': 'index.html', '/blocks': 'index.html', '/ranking': 'index.html', '/history': 'index.html', '/app.css': 'app.css', '/app.js': 'app.js', '/dx.js': 'dx.js', '/game.js': 'game.js', '/coinseller.js': 'coinseller.js', '/account.js': 'account.js', '/giftws.js': 'giftws.js', '/agency.js': 'agency.js', '/friends.js': 'friends.js', '/chat.js': 'chat.js', '/chat.css': 'chat.css', '/nav.js': 'nav.js', '/picker.js': 'picker.js', '/rooms.js': 'rooms.js', '/reorg.js': 'reorg.js', '/subtabs.js': 'subtabs.js', '/roomlive.js': 'roomlive.js', '/fans.js': 'fans.js', '/leaderboard.js': 'leaderboard.js', '/myfans.js': 'myfans.js', '/credleak.js': 'credleak.js', '/blocks.js': 'blocks.js', '/giftsenders.js': 'giftsenders.js', '/ranking.js': 'ranking.js', '/history.js': 'history.js', '/giftcreator.js': 'giftcreator.js', '/dbadmin.js': 'dbadmin.js', '/visitoradmin.js': 'visitoradmin.js', '/gamewins.js': 'gamewins.js', '/adminops.js': 'adminops.js' };
     if (STATIC_FILES[route]) {
       const ext = route.endsWith('.css') ? 'text/css; charset=utf-8' : (route.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8');
       const file = await readFile(join(__dirname, 'public', STATIC_FILES[route]), 'utf8');
