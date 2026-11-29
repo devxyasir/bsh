@@ -52,6 +52,30 @@ function dbaView() {
 
     <div class="cards">
       <div class="card">
+        <h3><span class="card-title-left">Quick tools</span> <span class="chip info">table groups</span></h3>
+        <p class="desc">One-click entry points into the real tables. Each opens the table browser with that table; User ops jumps to the full user editor.</p>
+        <div class="inline" style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="secondary" onclick="dbaFocusUser()">User ops</button>
+          <button class="secondary" onclick="dbaOpenTable('coin_transactions')">Coin ledger</button>
+          <button class="secondary" onclick="dbaOpenTable('gift_transactions')">Gift ledger</button>
+          <button class="secondary" onclick="dbaOpenTable('user_vips')">VIP assignments</button>
+          <button class="secondary" onclick="dbaOpenTable('user_svips')">SVIP assignments</button>
+          <button class="secondary" onclick="dbaOpenTable('user_mastermind')">Mastermind</button>
+          <button class="secondary" onclick="dbaOpenTable('user_roles')">Roles</button>
+          <button class="secondary" onclick="dbaOpenTable('user_admin_badges')">Badges</button>
+          <button class="secondary" onclick="dbaOpenTable('agencies')">Agencies</button>
+          <button class="secondary" onclick="dbaOpenTable('gifts')">Gifts</button>
+          <button class="secondary" onclick="dbaOpenTable('rooms')">Rooms</button>
+          <button class="secondary" onclick="dbaOpenTable('user_bans')">Moderation</button>
+          <button class="secondary" onclick="dbaOpenTable('withdrawal_requests')">Withdrawals</button>
+          <button class="secondary" onclick="dbaOpenTable('vip_levels_config')">VIP config</button>
+          <button class="secondary" onclick="dbaOpenTable('svip_levels_config')">SVIP config</button>
+          <button class="secondary" onclick="dbaOpenTable('level_config')">Level config</button>
+          <button class="secondary" onclick="dbaOpenTable('app_settings')">App settings</button>
+        </div>
+      </div>
+
+      <div class="card">
         <h3><span class="card-title-left">Domains</span> <span class="chip info">server-side bridge</span></h3>
         <div id="dba_domains" class="inline" style="display:flex;gap:8px;flex-wrap:wrap;">Loading status…</div>
         <div id="dba_domain_status" class="out" style="margin-top:8px"><span class="log">Checking bridges…</span></div>
@@ -340,6 +364,33 @@ async function dbaDeleteUser() {
 }
 
 /* ---------- tables ---------- */
+
+function dbaFocusUser() {
+  const box = document.getElementById('dba_uid');
+  if (box) {
+    box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    box.focus();
+  }
+}
+
+async function dbaOpenTable(table) {
+  try {
+    if (!DBA.tables.length) await dbaLoadTables();
+    const sel = document.getElementById('dba_table');
+    if (!sel) return;
+    if (!DBA.tables.some(t => t.name === table)) { showToast('Table not present on this domain: ' + table); return; }
+    DBA.table = table;
+    DBA.offset = 0;
+    DBA.filters = [];
+    sel.value = table;
+    dbaTableChanged();
+    await dbaLoadTable();
+    const out = document.getElementById('dba_table_out');
+    if (out) out.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  } catch (e) {
+    showToast('Open table failed: ' + e.message);
+  }
+}
 
 async function dbaLoadTables() {
   try {
