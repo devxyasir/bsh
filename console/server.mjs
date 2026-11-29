@@ -433,7 +433,7 @@ function setTarget(v) {
 }
 
 // Forward a request to the target backend.
-async function forward(path, { method = 'GET', body, form, auth = 'static', cookie = false, timeout = 0 } = {}) {
+async function forward(path, { method = 'GET', body, form, raw, contentType, auth = 'static', cookie = false, timeout = 0 } = {}) {
   const url = TARGET + (path.startsWith('/') ? path : '/' + path);
   const headers = { 'user-agent': CONFIG.userAgent, 'accept': 'application/json' };
   if (auth === 'static') headers['authorization'] = `Bearer ${CONFIG.masterToken}`;
@@ -444,6 +444,10 @@ async function forward(path, { method = 'GET', body, form, auth = 'static', cook
   if (form !== undefined && form !== null) {
     opts.body = new URLSearchParams(form).toString();
     headers['content-type'] = 'application/x-www-form-urlencoded';
+  } else if (raw !== undefined && raw !== null) {
+    // Multipart passthrough: keep the browser's boundary and binary bytes.
+    opts.body = raw;
+    headers['content-type'] = contentType || 'application/octet-stream';
   } else if (body !== undefined && body !== null) {
     opts.body = typeof body === 'string' ? body : JSON.stringify(body);
     headers['content-type'] = 'application/json';
@@ -1171,7 +1175,7 @@ const server = http.createServer(async (req, res) => {
 
   try {
     // ---------- static UI ----------
-    const STATIC_FILES = { '/': 'index.html', '/index.html': 'index.html', '/blocks': 'index.html', '/ranking': 'index.html', '/history': 'index.html', '/app.css': 'app.css', '/app.js': 'app.js', '/dx.js': 'dx.js', '/game.js': 'game.js', '/coinseller.js': 'coinseller.js', '/account.js': 'account.js', '/giftws.js': 'giftws.js', '/agency.js': 'agency.js', '/friends.js': 'friends.js', '/chat.js': 'chat.js', '/chat.css': 'chat.css', '/nav.js': 'nav.js', '/picker.js': 'picker.js', '/rooms.js': 'rooms.js', '/reorg.js': 'reorg.js', '/subtabs.js': 'subtabs.js', '/roomlive.js': 'roomlive.js', '/fans.js': 'fans.js', '/leaderboard.js': 'leaderboard.js', '/myfans.js': 'myfans.js', '/credleak.js': 'credleak.js', '/blocks.js': 'blocks.js', '/giftsenders.js': 'giftsenders.js', '/ranking.js': 'ranking.js', '/history.js': 'history.js' };
+    const STATIC_FILES = { '/': 'index.html', '/index.html': 'index.html', '/blocks': 'index.html', '/ranking': 'index.html', '/history': 'index.html', '/app.css': 'app.css', '/app.js': 'app.js', '/dx.js': 'dx.js', '/game.js': 'game.js', '/coinseller.js': 'coinseller.js', '/account.js': 'account.js', '/giftws.js': 'giftws.js', '/agency.js': 'agency.js', '/friends.js': 'friends.js', '/chat.js': 'chat.js', '/chat.css': 'chat.css', '/nav.js': 'nav.js', '/picker.js': 'picker.js', '/rooms.js': 'rooms.js', '/reorg.js': 'reorg.js', '/subtabs.js': 'subtabs.js', '/roomlive.js': 'roomlive.js', '/fans.js': 'fans.js', '/leaderboard.js': 'leaderboard.js', '/myfans.js': 'myfans.js', '/credleak.js': 'credleak.js', '/blocks.js': 'blocks.js', '/giftsenders.js': 'giftsenders.js', '/ranking.js': 'ranking.js', '/history.js': 'history.js', '/giftcreator.js': 'giftcreator.js' };
     if (STATIC_FILES[route]) {
       const ext = route.endsWith('.css') ? 'text/css; charset=utf-8' : (route.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8');
       const file = await readFile(join(__dirname, 'public', STATIC_FILES[route]), 'utf8');
@@ -1527,6 +1531,45 @@ const server = http.createServer(async (req, res) => {
       return send(r.status, r.body);
     }
 
+    // Gift catalogue + create/update/delete. add_gift.php expects multipart
+    // with `image` and `animation_file`; the animation field accepts MP4 or
+    // SVGA and the endpoint sets gift_video/gift_svg and file_type itself.
+    if (route === '/api/gift/catalog') {
+      const qs = new URLSearchParams();
+      for (const k of ['limit', 'offset', 'category', 'id', 'coin_type', 'is_active', 'updated_since']) {
+        const v = url.searchParams.get(k);
+        if (v) qs.set(k, v);
+      }
+      const r = await forward('/get_all_gifts.php' + (qs.toString() ? '?' + qs.toString() : ''), { auth: 'none' });
+      return send(r.status, r.body);
+    }
+
+    if (route === '/api/gift/create' || route === '/api/gift/update') {
+      if (req.method !== 'POST') return send(405, { ok: false, error: 'method not allowed' });
+      const contentType = String(req.headers['content-type'] || '');
+      if (!contentType.startsWith('multipart/form-data;')) {
+        return send(415, { ok: false, error: 'multipart/form-data required' });
+      }
+      try {
+        const raw = await readRawBuffer(req);
+        if (!raw.length) return send(400, { ok: false, error: 'empty upload' });
+        const target = route === '/api/gift/create' ? '/add_gift.php' : '/update_gift.php';
+        const r = await forward(target, { method: 'POST', raw, contentType, auth: 'none', timeout: 180000 });
+        return send(r.status, r.body);
+      } catch (e) {
+        return send(400, { ok: false, error: e.message || String(e) });
+      }
+    }
+
+    if (route === '/api/gift/delete') {
+      if (req.method !== 'POST') return send(405, { ok: false, error: 'method not allowed' });
+      const b = await readBody(req);
+      const id = String(b.gift_id || b.id || '').trim();
+      if (!/^\d+$/.test(id)) return send(400, { ok: false, error: 'valid gift_id required' });
+      const r = await forward('/delete_gift.php', { method: 'POST', form: { gift_id: id }, auth: 'none' });
+      return send(r.status, r.body);
+    }
+
     if (route === '/api/received-gifts') {
       const id = url.searchParams.get('user_id');
       const r = await forward(`/received_gifts_api.php?user_id=${id}`, { auth: 'static' });
@@ -1829,6 +1872,24 @@ function readRaw(req) {
     let data = '';
     req.on('data', (c) => (data += c));
     req.on('end', () => resolve(data));
+  });
+}
+
+function readRawBuffer(req, limit = 50 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) {
+        reject(new Error('upload too large (max 50 MB)'));
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
   });
 }
 

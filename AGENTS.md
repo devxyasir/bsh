@@ -99,6 +99,33 @@ node console/server.mjs
 - WM backend endpoints (`/api/wm/*`) remain in `server.mjs`, but there is no WM
   dashboard tab.
 
+## Custom gift creator (Gifts & Live)
+
+- `console/public/giftcreator.js` adds **Create a special gift** as a card in
+  **Gifts & Live**. It also lists the catalogue with search/category filters and
+  a delete action.
+- Upstream contract (no auth on the endpoint):
+  - `POST add_gift.php` — `multipart/form-data`
+    - text: `gift_name` (unique, required), `gift_price` (required, gold),
+      `category` (`special|normal|lucky|tiktok|cp|country|event`),
+      `coin_type=gold`, `description`
+    - files: `image` (store thumbnail) and `animation_file` (MP4 or SVGA).
+      The endpoint detects the type and fills `gift_video` or `gift_svg`, plus
+      `gift_file` and `file_type`.
+  - `POST update_gift.php` — requires `gift_id`, `gift_name`, `gift_price`,
+    `category`; optional text/files as above. `is_active` is ignored on both
+    create and update (the gift stays active).
+  - `POST delete_gift.php` — `gift_id`. It removes the row but **not** the
+    uploaded image/video files.
+- Console routes: `GET /api/gift/catalog`, `POST /api/gift/create|update`
+  (raw multipart passthrough), `POST /api/gift/delete`. The console session is
+  required even though the upstream endpoints have no auth.
+- Confirmed uploads: 380 KB JPG, 1.9 MB MP4, 1.35 MB SVGA. The animation field
+  accepts `.mp4`, `.webm`, `.mov`, `.svga`; the UI previews MP4 and shows a note
+  for SVGA (browsers cannot render it).
+- Observed catalogue 2026-11-29: 109 gifts across `normal`, `lucky`, `tiktok`,
+  `special`, `cp`, `country`, `event`; every `coin_type` is `gold`.
+
 ## Official ranking recon
 
 - `console/public/ranking.js` adds **Ranking → Official Ranking** (`/ranking`).
