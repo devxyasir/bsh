@@ -102,8 +102,11 @@ node console/server.mjs
 ## Custom gift creator (Gifts & Live)
 
 - `console/public/giftcreator.js` adds **Create a special gift** as a card in
-  **Gifts & Live**. It also lists the catalogue with search/category filters and
-  a delete action.
+  **Gifts & Live**. It lists the catalogue with search/category filters, and each
+  row has **Edit** and **Delete**.
+- The editor updates any existing gift: name, price, category, description, and
+  optional image/MP4 replacement. The gift **ID** and **active state** are
+  read-only because `update_gift.php` ignores attempts to change them.
 - Upstream contract (no auth on the endpoint):
   - `POST add_gift.php` — `multipart/form-data`
     - text: `gift_name` (unique, required), `gift_price` (required, gold),
@@ -113,8 +116,11 @@ node console/server.mjs
       The endpoint detects the type and fills `gift_video` or `gift_svg`, plus
       `gift_file` and `file_type`.
   - `POST update_gift.php` — requires `gift_id`, `gift_name`, `gift_price`,
-    `category`; optional text/files as above. `is_active` is ignored on both
-    create and update (the gift stays active).
+    `category`. Text updates work; the image replacement field is `image`; the
+    MP4 replacement field is **`video_file`**, not `animation_file`. The endpoint
+    updates `gift_video` but **not `gift_file`**, and SVGA replacement is not
+    supported. ID, `is_active`, `active`, and `status` are ignored. The editor
+    warns when a replaced MP4 leaves `gift_file` on the old path.
   - `POST delete_gift.php` — `gift_id`. It removes the row but **not** the
     uploaded image/video files.
 - Console routes: `GET /api/gift/catalog`, `POST /api/gift/create|update`

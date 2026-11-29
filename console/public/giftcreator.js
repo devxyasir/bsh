@@ -9,6 +9,7 @@ const GC = {
   loading: false,
   imageUrl: '',
   animUrl: '',
+  editing: null,
 };
 
 function gcVal(id) {
@@ -41,6 +42,7 @@ function gcStatus(kind, html) {
 function gcView() {
   const cats = ['special', 'normal', 'lucky', 'tiktok', 'cp', 'country', 'event'];
   const catOptions = cats.map(c => '<option value="' + c + '"' + (c === 'special' ? ' selected' : '') + '>' + c + '</option>').join('');
+  const editCatOptions = cats.map(c => '<option value="' + c + '">' + c + '</option>').join('');
   const filterOptions = ['all'].concat(cats).map(c => '<option value="' + c + '">' + c + '</option>').join('');
   return `
   <div class="card" id="gift_creator_card">
@@ -82,6 +84,32 @@ function gcView() {
       <span class="desc small" id="gc_count"></span>
     </div>
     <div id="gc_list" class="out"><span class="log">Loading gifts.</span></div>
+
+    <div id="gc_edit_box" style="display:none;margin-top:16px;border-top:1px solid var(--border);padding-top:14px;">
+      <h3><span class="card-title-left">Edit gift <span id="gce_id_label"></span></span> <span class="chip warn">live update</span></h3>
+      <p class="desc">ID and active state cannot be changed by <code>update_gift.php</code>. Name, price, category,
+      description and image can be edited. Leave a file empty to keep the current one.</p>
+      <div class="row">
+        <div><label>Name</label><input id="gce_name"></div>
+        <div><label>Price (gold)</label><input id="gce_price" type="number" min="1" step="1"></div>
+      </div>
+      <div class="row">
+        <div><label>Category</label><select id="gce_category">${editCatOptions}</select></div>
+        <div><label>Description</label><input id="gce_desc"></div>
+      </div>
+      <div class="row">
+        <div><label>Replace image (optional)</label><input id="gce_image" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></div>
+        <div><label>Replace MP4 (optional)</label><input id="gce_anim" type="file" accept="video/mp4,.mp4"></div>
+      </div>
+      <p class="desc small"><b>MP4 replacement caveat:</b> the update endpoint changes <code>gift_video</code> but
+      leaves <code>gift_file</code> on the old file. If the app still plays the old animation after saving, delete and
+      recreate the gift so both fields match. SVGA replacement is not supported by this endpoint.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button onclick="gcSaveEdit()">Save changes</button>
+        <button class="secondary" onclick="gcCancelEdit()">Cancel</button>
+      </div>
+      ${outH('gc_edit')}
+    </div>
   </div>`;
 }
 
@@ -256,9 +284,110 @@ function gcRenderList() {
         '<td>' + esc(g.category) + '</td>' +
         '<td>' + (g.file_type ? '<span class="chip info">' + esc(g.file_type) + '</span>' : '<span class="desc">image</span>') +
           (g.is_active ? '' : ' <span class="chip warn">inactive</span>') + '</td>' +
-        '<td><button class="secondary" onclick="gcDelete(' + Number(g.id) + ')">Delete</button></td>' +
+        '<td style="white-space:nowrap"><button class="secondary" onclick="gcEdit(' + Number(g.id) + ')">Edit</button> ' +
+          '<button class="secondary" onclick="gcDelete(' + Number(g.id) + ')">Delete</button></td>' +
         '</tr>';
     }).join('') + '</tbody></table></div>';
+}
+
+/* ---------- edit an existing gift ---------- */
+
+function gcEditStatus(kind, html) {
+  const el = document.getElementById('out_gc_edit');
+  if (el) el.innerHTML = '<div class="status ' + kind + '"><span class="dot"></span>' + html + '</div>';
+}
+
+function gcEdit(id) {
+  const g = GC.gifts.find(x => Number(x.id) === Number(id));
+  if (!g) { showToast('Gift not found'); return; }
+  GC.editing = Number(g.id);
+  const set = (elId, value) => {
+    const el = document.getElementById(elId);
+    if (el) el.value = value;
+  };
+  set('gce_name', g.gift_name || '');
+  set('gce_price', String(Number(g.gift_price) || 1));
+  set('gce_category', g.category || 'special');
+  set('gce_desc', g.description || '');
+  const label = document.getElementById('gce_id_label');
+  if (label) label.textContent = '#' + g.id;
+  ['gce_image', 'gce_anim'].forEach(elId => set(elId, ''));
+  const box = document.getElementById('gc_edit_box');
+  if (box) {
+    box.style.display = 'block';
+    box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  gcEditStatus('info', 'Editing gift #' + esc(g.id) + '. Active: ' + (g.is_active ? 'yes' : 'no') +
+    ' (cannot be changed here). ID is read-only.');
+}
+
+function gcCancelEdit() {
+  GC.editing = null;
+  const box = document.getElementById('gc_edit_box');
+  if (box) box.style.display = 'none';
+  gcEditStatus('info', 'Edit cancelled.');
+}
+
+async function gcSaveEdit() {
+  const id = GC.editing;
+  if (!id) { showToast('Select a gift to edit'); return; }
+  const g = GC.gifts.find(x => Number(x.id) === Number(id));
+  if (!g) { showToast('Gift no longer in the catalogue'); return; }
+  const name = gcVal('gce_name');
+  const price = Number(gcVal('gce_price'));
+  const category = gcVal('gce_category') || 'special';
+  const description = gcVal('gce_desc');
+  const image = gcFile('gce_image');
+  const anim = gcFile('gce_anim');
+
+  if (!name) return gcEditStatus('err', 'Gift name is required.');
+  if (!Number.isFinite(price) || price <= 0) return gcEditStatus('err', 'Price must be greater than 0.');
+  if (image && !/^image\//.test(image.type) && !/\.(jpe?g|png|webp|gif)$/i.test(image.name)) {
+    return gcEditStatus('err', 'Image must be JPG, PNG, WebP or GIF.');
+  }
+  if (anim) {
+    if (/\.svga$/i.test(anim.name)) {
+      return gcEditStatus('err', 'SVGA replacement is not supported by update_gift.php. Delete and recreate the gift.');
+    }
+    if (!/\.(mp4|webm|mov)$/i.test(anim.name)) {
+      return gcEditStatus('err', 'Animation replacement must be MP4, WebM or MOV.');
+    }
+  }
+  if (!confirm('Update gift #' + id + ' "' + name + '"?\n\nThis writes to the live gift store. Continue?')) return;
+
+  const fd = new FormData();
+  fd.append('gift_id', String(id));
+  fd.append('gift_name', name);
+  fd.append('gift_price', String(price));
+  fd.append('category', category);
+  fd.append('coin_type', 'gold');
+  fd.append('description', description);
+  if (image) fd.append('image', image);
+  if (anim) fd.append('video_file', anim);
+
+  gcEditStatus('info', 'Saving gift #' + id + '…');
+  try {
+    const r = await fetch('/api/gift/update', { method: 'POST', body: fd });
+    const text = await r.text();
+    let d;
+    try { d = JSON.parse(text); } catch { d = { message: text }; }
+    if (!r.ok || d.status === 'error') throw new Error(d.message || ('HTTP ' + r.status));
+    const out = d.data || {};
+    const mismatch = anim && out.gift_video && out.gift_file && out.gift_video !== out.gift_file;
+    const statusKind = mismatch ? 'warn' : 'ok';
+    const statusHtml = mismatch
+      ? 'Gift #' + esc(id) + ' updated, but <code>gift_file</code> still points to the old animation. ' +
+        'If the app keeps playing the old video, delete and recreate the gift so both fields match.'
+      : 'Gift #' + esc(id) + ' updated · ' + esc(out.gift_name || name) + ' · ' +
+        esc(gcPrice(out.gift_price || price)) + ' gold · ' + esc(out.category || category);
+    showToast('Gift updated');
+    await gcLoad(true);
+    gcEdit(id);
+    gcEditStatus(statusKind, statusHtml);
+  } catch (e) {
+    gcEditStatus('err', 'Update failed: ' + esc(e.message || String(e)));
+    showToast('Gift update failed');
+  }
 }
 
 async function gcDelete(id) {
@@ -276,6 +405,7 @@ async function gcDelete(id) {
     let d;
     try { d = JSON.parse(text); } catch { d = { message: text }; }
     if (!r.ok || d.status === 'error') throw new Error(d.message || ('HTTP ' + r.status));
+    if (GC.editing === Number(g.id)) gcCancelEdit();
     gcStatus('ok', 'Gift #' + esc(g.id) + ' deleted.');
     showToast('Gift deleted');
     gcLoad(true);
