@@ -9,3 +9,6 @@ console/.ranking-history.json
 console/.agency-ops.log
 console/.db-admin.json
 probes/
+.awan-endpoints.json
+.awan-notes/
+
