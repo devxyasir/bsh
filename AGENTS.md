@@ -239,6 +239,10 @@ node console/server.mjs
   missing (`starts_at` has no DB default). `sync_plans` reads active assignment
   rows and repairs `users.vip_level`, `users.svip_level` and
   `users.mastermind_active`; “remove” sets the summary level to 0.
+- There is no `charm_level` column. **Charm level =**
+  `user_levels.receiving_level`; **wealth level =** `users.wealth_level`
+  (sending side). The user editor labels both and writes the receiving/charm
+  level and EXP.
 - The user editor shows a summary table (coins, levels, VIP/SVIP/mastermind,
   roles, badges) plus linked logs for coin adjustments, sent/received ledgers,
   bans, VIP, SVIP, mastermind, roles, badges and agencies. Admin actions are

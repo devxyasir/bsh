@@ -380,7 +380,8 @@ function dbaRenderUser() {
           <tr><td>Country</td><td>${dbaH(u.country || '')}</td></tr>
           <tr><td>Gold</td><td><b>${dbaH(gold)}</b></td></tr>
           <tr><td>Diamonds</td><td><b>${dbaH(diamond)}</b></td></tr>
-          <tr><td>Levels</td><td>send L${dbaH(l.sending_level ?? 1)} / ${dbaH(l.sending_exp ?? 0)} exp · recv L${dbaH(l.receiving_level ?? 1)} / ${dbaH(l.receiving_exp ?? 0)} exp</td></tr>
+          <tr><td>Wealth level</td><td><b>${dbaH(u.wealth_level || 0)}</b> · sending L${dbaH(l.sending_level ?? 1)} / ${dbaH(l.sending_exp ?? 0)} exp</td></tr>
+          <tr><td>Charm level</td><td><b>${dbaH(l.receiving_level ?? 1)}</b> · receiving / charm EXP ${dbaH(l.receiving_exp ?? 0)}</td></tr>
           <tr><td>VIP</td><td>L${dbaH(vipLevel)} · ${Number(v.is_active || 0) ? 'active' : 'inactive'}${v.expires_at ? ' · ' + dbaH(v.expires_at) : ''}</td></tr>
           <tr><td>SVIP</td><td>L${dbaH(svipLevel)} · ${Number(s.is_active || 0) ? 'active' : 'inactive'}${s.expires_at ? ' · ' + dbaH(s.expires_at) : ''} · score ${dbaH(u.svip_score || 0)}</td></tr>
           <tr><td>Mastermind</td><td>${Number(u.mastermind_active ?? m.is_active ?? 0) ? 'active' : 'inactive'}${m.expires_at ? ' · ' + dbaH(m.expires_at) : ''}</td></tr>
@@ -429,11 +430,12 @@ function dbaRenderUser() {
       ${dbaInput('dbu_diamond', 'Diamond coins', u.diamond_coins ?? c.diamond_coins ?? 0, 'number', 'step="0.01"')}
     </div>
     <h3><span class="card-title-left">Levels</span></h3>
+    <p class="desc small">Wealth level is the sending-side level. Charm level is the receiving-side level (<code>user_levels.receiving_level</code>); the DB has no separate <code>charm_level</code> column.</p>
     <div class="row">
       ${dbaInput('dbu_s_exp', 'Sending EXP', l.sending_exp ?? 0, 'number')}
       ${dbaInput('dbu_s_level', 'Sending level', l.sending_level ?? 1, 'number')}
-      ${dbaInput('dbu_r_exp', 'Receiving EXP', l.receiving_exp ?? 0, 'number')}
-      ${dbaInput('dbu_r_level', 'Receiving level', l.receiving_level ?? 1, 'number')}
+      ${dbaInput('dbu_r_exp', 'Charm EXP (receiving)', l.receiving_exp ?? 0, 'number')}
+      ${dbaInput('dbu_r_level', 'Charm level (receiving)', l.receiving_level ?? 1, 'number')}
     </div>
     <h3><span class="card-title-left">VIP / SVIP</span></h3>
     <div class="row">
