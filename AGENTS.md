@@ -229,6 +229,10 @@ node console/server.mjs
   bans, VIP, SVIP, mastermind, roles, badges and agencies. Admin actions are
   split into small tools: Coins, Ban, VIP, SVIP, Mastermind, Withdrawals,
   Ranking, Settings, Feedback and User logs.
+- `lookups` returns active roles, admin badges, admins, gifts and VIP items;
+  role, badge and admin-actor fields are selectable dropdowns, not manual IDs.
+  `sync_plans` repairs stale `users.vip_level` / `svip_level` /
+  `mastermind_active` from active assignment rows.
 - Test admin: `admins.id = 4`, username `test`, role `admin`, country `Global`,
   bcrypt hash, active. The app's `/admin/process_login.php` is missing (404), so
   this row cannot log into the `/admin/` login page; it is used as the DB admin

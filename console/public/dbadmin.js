@@ -16,6 +16,7 @@ const DBA = {
   bundle: null,
   editing: null,
   creating: false,
+  lookups: { roles: [], badges: [], admins: [], gifts: [], vip_items: [] },
 };
 
 function dbaH(s) { return esc(s == null ? '' : String(s)); }
@@ -29,6 +30,42 @@ function dbaNum(id, fallback) {
 }
 function dbaStatus(kind, html) {
   return '<div class="status ' + kind + '"><span class="dot"></span>' + html + '</div>';
+}
+
+function dbaLookupOptions(kind, selected) {
+  const list = (DBA.lookups && DBA.lookups[kind]) || [];
+  const sel = selected == null ? '' : String(selected);
+  const none = '<option value="">Select ' + dbaH(kind) + '…</option>';
+  if (!list.length) return none;
+  return none + list.map(x => {
+    let label = '';
+    if (kind === 'admins') label = (x.username || '') + ' (#' + x.id + ', ' + (x.role || '') + ')';
+    else if (kind === 'gifts') label = (x.gift_name || '') + ' (#' + x.id + ', ' + (x.gift_price || '') + ')';
+    else if (kind === 'vip_items') label = (x.item_name || '') + ' (#' + x.id + ', ' + (x.price || '') + ')';
+    else label = (x.name || '') + ' (#' + x.id + ')';
+    return '<option value="' + dbaH(x.id) + '"' + (String(x.id) === sel ? ' selected' : '') + '>' + dbaH(label) + '</option>';
+  }).join('');
+}
+
+function dbaFillLookups() {
+  const map = { dba_admin_id: 'admins', dbu_role_id: 'roles', dbu_badge_id: 'badges' };
+  for (const [id, kind] of Object.entries(map)) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    const current = el.value || (id === 'dba_admin_id' ? '4' : '');
+    el.innerHTML = dbaLookupOptions(kind, current);
+    if (current) el.value = current;
+  }
+}
+
+async function dbaLoadLookups() {
+  try {
+    const d = await dbaCall('lookups');
+    DBA.lookups = d.data || DBA.lookups;
+    dbaFillLookups();
+  } catch (e) {
+    // The user panel still works with the current values if lookups fail.
+  }
 }
 
 async function dbaCall(action, payload = {}) {
@@ -97,7 +134,7 @@ function dbaView() {
         <h3><span class="card-title-left">Admin actions</span> <span class="chip warn">direct DB · confirm first</span></h3>
         <p class="desc">Business actions write the real tables, not the old API. Coins are written to <code>users</code> + <code>user_coins</code> with an <code>admin_coin_transactions</code> ledger row. Bans write <code>user_bans</code> + <code>user_ban_history</code>.</p>
         <div class="row">
-          <div><label>Admin id (actor)</label><input id="dba_admin_id" type="number" min="1" value="4"></div>
+          <div><label>Admin id (actor)</label><select id="dba_admin_id">${dbaLookupOptions('admins', 4)}</select></div>
           <div><label>Admin note</label><div class="desc small">Created admin <b>test</b> (id 4, role admin, Global) is the default actor.</div></div>
         </div>
 
@@ -255,6 +292,7 @@ async function dbaLoadStatus() {
       ? dbaStatus('ok', dbaH(x.info && x.info.db_name || '') + ' · ' + dbaH(x.info && x.info.db_user || '') + ' · ' + dbaH(x.info && x.info.tables || '') + ' tables')
       : dbaStatus('err', dbaH(x.error || 'not available'));
     if (x.available) dbaLoadTables();
+    if (x.available) dbaLoadLookups();
   } catch (e) {
     box.innerHTML = '<span class="status err">Status failed: ' + dbaH(e.message) + '</span>';
   }
@@ -263,6 +301,7 @@ async function dbaLoadStatus() {
 function dbaSelectDomain(key) {
   DBA.domain = key;
   DBA.bundle = null;
+  DBA.lookups = { roles: [], badges: [], admins: [], gifts: [], vip_items: [] };
   DBA.tables = [];
   DBA.table = '';
   DBA.columns = [];
@@ -295,6 +334,7 @@ async function dbaLoadUser() {
   const box = document.getElementById('dba_user');
   if (box) box.innerHTML = dbaStatus('info', 'Fetching user…');
   try {
+    if (!DBA.lookups.roles.length) await dbaLoadLookups();
     const payload = /^\d+$/.test(q) ? { user_id: Number(q) } : { unique_user_id: q };
     const d = await dbaCall('user_bundle', payload);
     DBA.bundle = d.data || {};
@@ -416,9 +456,9 @@ function dbaRenderUser() {
       <div><label>Agencies</label><div class="desc small">${agencies}</div></div>
     </div>
     <div class="row">
-      ${dbaInput('dbu_role_id', 'Role id', '', 'number')}
+      <div><label>Role</label><select id="dbu_role_id">${dbaLookupOptions('roles', '')}</select></div>
       <div style="display:flex;align-items:flex-end;gap:6px;"><button class="secondary" onclick="dbaUserRole('add')">Assign role</button><button class="secondary" onclick="dbaUserRole('remove')">Remove role</button></div>
-      ${dbaInput('dbu_badge_id', 'Badge id', '', 'number')}
+      <div><label>Badge</label><select id="dbu_badge_id">${dbaLookupOptions('badges', '')}</select></div>
       <div style="display:flex;align-items:flex-end;gap:6px;"><button class="secondary" onclick="dbaUserBadge('add')">Assign badge</button><button class="secondary" onclick="dbaUserBadge('remove')">Remove badge</button></div>
     </div>
     <div class="inline" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
