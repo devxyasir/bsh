@@ -220,6 +220,15 @@ node console/server.mjs
   grant/extend/remove, withdrawal approve/reject/paid, official-ranking claim
   approve/reject/fulfill, `app_settings` upsert, and feedback replies. All writes
   use the actor id in the form (default admin id 4).
+- VIP/SVIP/mastermind inserts now set `starts_at = NOW()` when the row is
+  missing (`starts_at` has no DB default). `sync_plans` reads active assignment
+  rows and repairs `users.vip_level`, `users.svip_level` and
+  `users.mastermind_active`; “remove” sets the summary level to 0.
+- The user editor shows a summary table (coins, levels, VIP/SVIP/mastermind,
+  roles, badges) plus linked logs for coin adjustments, sent/received ledgers,
+  bans, VIP, SVIP, mastermind, roles, badges and agencies. Admin actions are
+  split into small tools: Coins, Ban, VIP, SVIP, Mastermind, Withdrawals,
+  Ranking, Settings, Feedback and User logs.
 - Test admin: `admins.id = 4`, username `test`, role `admin`, country `Global`,
   bcrypt hash, active. The app's `/admin/process_login.php` is missing (404), so
   this row cannot log into the `/admin/` login page; it is used as the DB admin

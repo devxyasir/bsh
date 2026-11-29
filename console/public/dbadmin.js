@@ -101,62 +101,111 @@ function dbaView() {
           <div><label>Admin note</label><div class="desc small">Created admin <b>test</b> (id 4, role admin, Global) is the default actor.</div></div>
         </div>
 
-        <h3><span class="card-title-left">Coins</span></h3>
-        <div class="row">
-          <div><label>User id</label><input id="dba_g_uid" placeholder="60080090"></div>
-          <div><label>Gold delta</label><input id="dba_g_gold" type="number" step="0.01" value="0"></div>
-          <div><label>Diamond delta</label><input id="dba_g_diamond" type="number" step="0.01" value="0"></div>
-          <div><label>Reason</label><input id="dba_g_reason" placeholder="admin adjustment"></div>
+        <div class="inline" style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;">
+          <button class="secondary" onclick="dbaTool('coin')">Coins</button>
+          <button class="secondary" onclick="dbaTool('ban')">Ban</button>
+          <button class="secondary" onclick="dbaTool('plan','vip')">VIP</button>
+          <button class="secondary" onclick="dbaTool('plan','svip')">SVIP</button>
+          <button class="secondary" onclick="dbaTool('plan','mastermind')">Mastermind</button>
+          <button class="secondary" onclick="dbaTool('withdraw')">Withdrawals</button>
+          <button class="secondary" onclick="dbaTool('ranking')">Ranking</button>
+          <button class="secondary" onclick="dbaTool('setting')">Settings</button>
+          <button class="secondary" onclick="dbaTool('feedback')">Feedback</button>
+          <button class="secondary" onclick="dbaTool('logs')">User logs</button>
         </div>
-        <button onclick="dbaGrant()">Apply coin change</button>
+        <div id="dba_actions_out" class="out" style="margin-bottom:8px;"><span class="log">Pick a tool above.</span></div>
 
-        <hr>
-        <h3><span class="card-title-left">Ban / unban</span></h3>
-        <div class="row">
-          <div><label>User id</label><input id="dba_b_uid" placeholder="60080090"></div>
-          <div><label>Action</label><select id="dba_b_op"><option value="ban">ban</option><option value="unban">unban</option></select></div>
-          <div><label>Days (0 = permanent)</label><input id="dba_b_days" type="number" min="0" value="0"></div>
-          <div><label>Reason</label><input id="dba_b_reason" placeholder="reason"></div>
+        <div class="dba-tool" data-tool="coin" style="display:block;">
+          <h3><span class="card-title-left">Coins</span></h3>
+          <div class="row">
+            <div><label>User id</label><input id="dba_g_uid" placeholder="60080090"></div>
+            <div><label>Gold delta</label><input id="dba_g_gold" type="number" step="0.01" value="0"></div>
+            <div><label>Diamond delta</label><input id="dba_g_diamond" type="number" step="0.01" value="0"></div>
+            <div><label>Reason</label><input id="dba_g_reason" placeholder="admin adjustment"></div>
+          </div>
+          <button onclick="dbaGrant()">Apply coin change</button>
         </div>
-        <button onclick="dbaBan()">Apply ban change</button>
 
-        <hr>
-        <h3><span class="card-title-left">VIP / SVIP / Mastermind</span></h3>
-        <div class="row">
-          <div><label>User id</label><input id="dba_p_uid" placeholder="60080090"></div>
-          <div><label>Type</label><select id="dba_p_type"><option value="vip">VIP</option><option value="svip">SVIP</option><option value="mastermind">Mastermind</option></select></div>
-          <div><label>Action</label><select id="dba_p_op"><option value="grant">grant / extend</option><option value="remove">remove</option></select></div>
-          <div><label>Level</label><input id="dba_p_level" type="number" min="1" value="1"></div>
-          <div><label>Days</label><input id="dba_p_days" type="number" min="0" value="30"></div>
-          <div><label>Note</label><input id="dba_p_note" placeholder="grant note"></div>
+        <div class="dba-tool" data-tool="ban" style="display:none;">
+          <h3><span class="card-title-left">Ban / unban</span></h3>
+          <div class="row">
+            <div><label>User id</label><input id="dba_b_uid" placeholder="60080090"></div>
+            <div><label>Action</label><select id="dba_b_op"><option value="ban">ban</option><option value="unban">unban</option></select></div>
+            <div><label>Days (0 = permanent)</label><input id="dba_b_days" type="number" min="0" value="0"></div>
+            <div><label>Reason</label><input id="dba_b_reason" placeholder="reason"></div>
+          </div>
+          <button onclick="dbaBan()">Apply ban change</button>
         </div>
-        <button onclick="dbaPlan()">Apply plan</button>
 
-        <hr>
-        <h3><span class="card-title-left">Withdrawals / ranking / settings</span></h3>
-        <div class="row">
-          <div><label>Withdrawal id</label><input id="dba_w_id" placeholder="id"></div>
-          <div><label>Action</label><select id="dba_w_op"><option value="approve">approve</option><option value="reject">reject</option><option value="paid">paid</option></select></div>
-          <div><label>Note</label><input id="dba_w_note" placeholder="note"></div>
-          <div style="display:flex;align-items:flex-end;"><button class="secondary" onclick="dbaWithdraw()">Review withdrawal</button></div>
+        <div class="dba-tool" data-tool="plan" style="display:none;">
+          <h3><span class="card-title-left">VIP / SVIP / Mastermind</span></h3>
+          <div class="row">
+            <div><label>User id</label><input id="dba_p_uid" placeholder="60080090"></div>
+            <div><label>Type</label><select id="dba_p_type"><option value="vip">VIP</option><option value="svip">SVIP</option><option value="mastermind">Mastermind</option></select></div>
+            <div><label>Action</label><select id="dba_p_op"><option value="grant">grant / extend</option><option value="remove">remove</option></select></div>
+            <div><label>Level</label><input id="dba_p_level" type="number" min="1" value="1"></div>
+            <div><label>Days</label><input id="dba_p_days" type="number" min="0" value="30"></div>
+            <div><label>Note</label><input id="dba_p_note" placeholder="grant note"></div>
+          </div>
+          <button onclick="dbaPlan()">Apply plan</button>
         </div>
-        <div class="row">
-          <div><label>Ranking claim id</label><input id="dba_r_id" placeholder="id"></div>
-          <div><label>Action</label><select id="dba_r_op"><option value="approve">approve</option><option value="reject">reject</option><option value="fulfill">fulfill</option></select></div>
-          <div><label>Note</label><input id="dba_r_note" placeholder="note"></div>
-          <div style="display:flex;align-items:flex-end;"><button class="secondary" onclick="dbaRanking()">Review claim</button></div>
+
+        <div class="dba-tool" data-tool="withdraw" style="display:none;">
+          <h3><span class="card-title-left">Withdrawal review</span></h3>
+          <div class="row">
+            <div><label>Withdrawal id</label><input id="dba_w_id" placeholder="id"></div>
+            <div><label>Action</label><select id="dba_w_op"><option value="approve">approve</option><option value="reject">reject</option><option value="paid">paid</option></select></div>
+            <div><label>Note</label><input id="dba_w_note" placeholder="note"></div>
+          </div>
+          <button class="secondary" onclick="dbaWithdraw()">Review withdrawal</button>
         </div>
-        <div class="row">
-          <div><label>Setting key</label><input id="dba_s_key" placeholder="setting_key"></div>
-          <div><label>Value</label><input id="dba_s_value" placeholder="value"></div>
-          <div style="display:flex;align-items:flex-end;"><button class="secondary" onclick="dbaSetting()">Save setting</button></div>
+
+        <div class="dba-tool" data-tool="ranking" style="display:none;">
+          <h3><span class="card-title-left">Ranking claim review</span></h3>
+          <div class="row">
+            <div><label>Claim id</label><input id="dba_r_id" placeholder="id"></div>
+            <div><label>Action</label><select id="dba_r_op"><option value="approve">approve</option><option value="reject">reject</option><option value="fulfill">fulfill</option></select></div>
+            <div><label>Note</label><input id="dba_r_note" placeholder="note"></div>
+          </div>
+          <button class="secondary" onclick="dbaRanking()">Review claim</button>
         </div>
-        <div class="row">
-          <div><label>Feedback id</label><input id="dba_f_id" placeholder="id"></div>
-          <div><label>Reply</label><input id="dba_f_reply" placeholder="reply"></div>
-          <div style="display:flex;align-items:flex-end;"><button class="secondary" onclick="dbaFeedback()">Reply</button></div>
+
+        <div class="dba-tool" data-tool="setting" style="display:none;">
+          <h3><span class="card-title-left">App setting</span></h3>
+          <div class="row">
+            <div><label>Setting key</label><input id="dba_s_key" placeholder="setting_key"></div>
+            <div><label>Value</label><input id="dba_s_value" placeholder="value"></div>
+          </div>
+          <button class="secondary" onclick="dbaSetting()">Save setting</button>
         </div>
-        <div id="dba_actions_out" class="out" style="margin-top:10px;"><span class="log">No admin action applied.</span></div>
+
+        <div class="dba-tool" data-tool="feedback" style="display:none;">
+          <h3><span class="card-title-left">Feedback reply</span></h3>
+          <div class="row">
+            <div><label>Feedback id</label><input id="dba_f_id" placeholder="id"></div>
+            <div><label>Reply</label><input id="dba_f_reply" placeholder="reply"></div>
+          </div>
+          <button class="secondary" onclick="dbaFeedback()">Reply</button>
+        </div>
+
+        <div class="dba-tool" data-tool="logs" style="display:none;">
+          <h3><span class="card-title-left">User logs & linked tables</span></h3>
+          <div class="row">
+            <div><label>User id</label><input id="dba_log_uid" placeholder="60080090"></div>
+          </div>
+          <div class="inline" style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="secondary" onclick="dbaOpenLog('admin_coin_transactions','user_id')">Coin adjustments</button>
+            <button class="secondary" onclick="dbaOpenLog('coin_transactions','sender_id')">Sent ledger</button>
+            <button class="secondary" onclick="dbaOpenLog('coin_transactions','receiver_id')">Received ledger</button>
+            <button class="secondary" onclick="dbaOpenLog('user_ban_history','user_id')">Ban history</button>
+            <button class="secondary" onclick="dbaOpenLog('user_vips','user_id')">VIP history</button>
+            <button class="secondary" onclick="dbaOpenLog('user_svips','user_id')">SVIP history</button>
+            <button class="secondary" onclick="dbaOpenLog('user_mastermind','user_id')">Mastermind history</button>
+            <button class="secondary" onclick="dbaOpenLog('user_roles','user_id')">Roles</button>
+            <button class="secondary" onclick="dbaOpenLog('user_admin_badges','user_id')">Badges</button>
+            <button class="secondary" onclick="dbaOpenLog('agencies','user_id')">Agencies created</button>
+          </div>
+        </div>
       </div>
 
       <div class="card">
@@ -275,8 +324,47 @@ function dbaRenderUser() {
   const roles = (b.roles || []).map(r => r.name + ' (#' + r.id + ')').join(', ') || 'none';
   const badges = (b.badges || []).map(x => x.name + ' (#' + x.id + ')').join(', ') || 'none';
   const agencies = (b.agencies || []).map(a => '#' + a.id + ' ' + (a.agency_name || '') + ' / owner ' + a.user_id).join('<br>') || 'none';
+  const vipLevel = Math.max(Number(u.vip_level || 0), (Number(v.is_active || 0) ? Number(v.vip_level || 0) : 0));
+  const svipLevel = Math.max(Number(u.svip_level || 0), (Number(s.is_active || 0) ? Number(s.svip_level || 0) : 0));
+  const gold = u.gold_coins ?? c.gold_coins ?? 0;
+  const diamond = u.diamond_coins ?? c.diamond_coins ?? 0;
+  const missing = [];
+  if (c._missing_row) missing.push('user_coins row missing — using users fallback');
+  if (l._missing_row) missing.push('user_levels row missing — using level 1 defaults');
+  const summary = `
+    <div class="table-container" style="max-height:320px;margin:8px 0;">
+      <table class="table">
+        <thead><tr><th>Field</th><th>Value</th></tr></thead>
+        <tbody>
+          <tr><td>User</td><td><b>#${dbaH(u.id)}</b> · ${dbaH(u.unique_user_id)} · ${dbaH(u.name)}</td></tr>
+          <tr><td>Country</td><td>${dbaH(u.country || '')}</td></tr>
+          <tr><td>Gold</td><td><b>${dbaH(gold)}</b></td></tr>
+          <tr><td>Diamonds</td><td><b>${dbaH(diamond)}</b></td></tr>
+          <tr><td>Levels</td><td>send L${dbaH(l.sending_level ?? 1)} / ${dbaH(l.sending_exp ?? 0)} exp · recv L${dbaH(l.receiving_level ?? 1)} / ${dbaH(l.receiving_exp ?? 0)} exp</td></tr>
+          <tr><td>VIP</td><td>L${dbaH(vipLevel)} · ${Number(v.is_active || 0) ? 'active' : 'inactive'}${v.expires_at ? ' · ' + dbaH(v.expires_at) : ''}</td></tr>
+          <tr><td>SVIP</td><td>L${dbaH(svipLevel)} · ${Number(s.is_active || 0) ? 'active' : 'inactive'}${s.expires_at ? ' · ' + dbaH(s.expires_at) : ''} · score ${dbaH(u.svip_score || 0)}</td></tr>
+          <tr><td>Mastermind</td><td>${Number(u.mastermind_active ?? m.is_active ?? 0) ? 'active' : 'inactive'}${m.expires_at ? ' · ' + dbaH(m.expires_at) : ''}</td></tr>
+          <tr><td>Roles</td><td>${dbaH(roles)}</td></tr>
+          <tr><td>Badges</td><td>${dbaH(badges)}</td></tr>
+        </tbody>
+      </table>
+    </div>
+    ${missing.length ? '<div class="status warn"><span class="dot"></span>' + dbaH(missing.join(' · ')) + '</div>' : ''}
+    <div class="inline" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+      <button class="secondary" onclick="dbaOpenTableFiltered('admin_coin_transactions','user_id',${Number(u.id)})">Coin adjustments</button>
+      <button class="secondary" onclick="dbaOpenTableFiltered('coin_transactions','sender_id',${Number(u.id)})">Sent ledger</button>
+      <button class="secondary" onclick="dbaOpenTableFiltered('coin_transactions','receiver_id',${Number(u.id)})">Received ledger</button>
+      <button class="secondary" onclick="dbaOpenTableFiltered('user_ban_history','user_id',${Number(u.id)})">Ban log</button>
+      <button class="secondary" onclick="dbaOpenTableFiltered('user_vips','user_id',${Number(u.id)})">VIP log</button>
+      <button class="secondary" onclick="dbaOpenTableFiltered('user_svips','user_id',${Number(u.id)})">SVIP log</button>
+      <button class="secondary" onclick="dbaOpenTableFiltered('user_mastermind','user_id',${Number(u.id)})">Mastermind log</button>
+      <button class="secondary" onclick="dbaOpenTableFiltered('user_roles','user_id',${Number(u.id)})">Roles</button>
+      <button class="secondary" onclick="dbaOpenTableFiltered('user_admin_badges','user_id',${Number(u.id)})">Badges</button>
+      <button class="secondary" onclick="dbaOpenTableFiltered('agencies','user_id',${Number(u.id)})">Agencies</button>
+    </div>`;
   box.innerHTML = `
     <div class="status ok"><span class="dot"></span>#${dbaH(u.id)} · ${dbaH(u.unique_user_id)} · ${dbaH(u.name)} · ${dbaH(u.country || '')}</div>
+    ${summary}
     <div class="row">
       ${dbaInput('dbu_name', 'Name', u.name || '')}
       ${dbaInput('dbu_username', 'Username', u.username || '')}
@@ -309,11 +397,11 @@ function dbaRenderUser() {
     </div>
     <h3><span class="card-title-left">VIP / SVIP</span></h3>
     <div class="row">
-      ${dbaInput('dbu_vip', 'VIP level', u.vip_level ?? v.vip_level ?? 0, 'number')}
-      ${dbaSelect01('dbu_vip_active', 'VIP active', v.is_active ?? 1)}
+      ${dbaInput('dbu_vip', 'VIP level', vipLevel, 'number')}
+      ${dbaSelect01('dbu_vip_active', 'VIP active', v.is_active ?? 0)}
       ${dbaInput('dbu_vip_exp', 'VIP expires (Y-m-d H:i:s)', v.expires_at || '')}
-      ${dbaInput('dbu_svip', 'SVIP level', u.svip_level ?? s.svip_level ?? 0, 'number')}
-      ${dbaSelect01('dbu_svip_active', 'SVIP active', s.is_active ?? 1)}
+      ${dbaInput('dbu_svip', 'SVIP level', svipLevel, 'number')}
+      ${dbaSelect01('dbu_svip_active', 'SVIP active', s.is_active ?? 0)}
       ${dbaInput('dbu_svip_score', 'SVIP score', u.svip_score || 0, 'number')}
       ${dbaInput('dbu_svip_exp', 'SVIP expires (Y-m-d H:i:s)', s.expires_at || '')}
     </div>
@@ -335,10 +423,23 @@ function dbaRenderUser() {
     </div>
     <div class="inline" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
       <button onclick="dbaApplyUser()">Apply changes</button>
+      <button class="secondary" onclick="dbaSyncPlans()">Sync VIP/SVIP summary</button>
       <button class="secondary" onclick="dbaLoadUser()">Reload</button>
       <button class="danger" onclick="dbaDeleteUser()">Delete user</button>
     </div>
     <div id="dba_user_msg" class="out" style="margin-top:8px;"><span class="log">No changes applied.</span></div>`;
+}
+
+async function dbaSyncPlans() {
+  const b = DBA.bundle;
+  if (!b || !b.user) { showToast('Load a user first'); return; }
+  const uid = Number(b.user.id);
+  if (!confirm('Sync VIP/SVIP/mastermind summary for user #' + uid + ' from their active assignment rows?')) return;
+  try {
+    const d = await dbaCall('sync_plans', { user_id: uid });
+    showToast('Synced: VIP ' + d.vip_level + ' · SVIP ' + d.svip_level + ' · mastermind ' + d.mastermind_active);
+    await dbaLoadUser();
+  } catch (e) { showToast('Sync failed: ' + e.message); }
 }
 
 function dbaDateOrNull(id) {
@@ -376,11 +477,11 @@ async function dbaApplyUser() {
   put('receiving_exp', dbaNum('dbu_r_exp', 0), Number(l.receiving_exp || 0));
   put('receiving_level', dbaNum('dbu_r_level', 1), Number(l.receiving_level || 1));
   put('vip_level', dbaNum('dbu_vip', 0), Number(u.vip_level ?? v.vip_level ?? 0));
-  put('vip_active', Number(dbaVal('dbu_vip_active')), Number(v.is_active ?? 1));
+  put('vip_active', Number(dbaVal('dbu_vip_active')), Number(v.is_active || 0));
   const vipExp = dbaDateOrNull('dbu_vip_exp');
   if (vipExp) put('vip_expires_at', vipExp, v.expires_at || '');
   put('svip_level', dbaNum('dbu_svip', 0), Number(u.svip_level ?? s.svip_level ?? 0));
-  put('svip_active', Number(dbaVal('dbu_svip_active')), Number(s.is_active ?? 1));
+  put('svip_active', Number(dbaVal('dbu_svip_active')), Number(s.is_active || 0));
   put('svip_score', dbaNum('dbu_svip_score', 0), Number(u.svip_score || 0));
   const svipExp = dbaDateOrNull('dbu_svip_exp');
   if (svipExp) put('svip_expires_at', svipExp, s.expires_at || '');
@@ -430,6 +531,24 @@ async function dbaDeleteUser() {
 }
 
 /* ---------- admin actions ---------- */
+
+function dbaTool(name, planType) {
+  document.querySelectorAll('.dba-tool').forEach(el => {
+    el.style.display = el.dataset.tool === name ? 'block' : 'none';
+  });
+  if (planType) {
+    const t = document.getElementById('dba_p_type');
+    if (t) t.value = planType;
+  }
+  const out = document.getElementById('dba_actions_out');
+  if (out) out.innerHTML = '<span class="log">Ready: ' + dbaH(name) + ' tool.</span>';
+}
+
+function dbaOpenLog(table, col) {
+  const raw = dbaVal('dba_log_uid');
+  if (!raw) { showToast('Enter a user id'); return; }
+  dbaOpenTableFiltered(table, col, /^\d+$/.test(raw) ? Number(raw) : raw);
+}
 
 function dbaActionOut(kind, html) {
   const el = document.getElementById('dba_actions_out');
@@ -557,7 +676,7 @@ function dbaFocusUser() {
   }
 }
 
-async function dbaOpenTable(table) {
+async function dbaOpenTable(table, filters = []) {
   try {
     if (!DBA.tables.length) await dbaLoadTables();
     const sel = document.getElementById('dba_table');
@@ -565,15 +684,21 @@ async function dbaOpenTable(table) {
     if (!DBA.tables.some(t => t.name === table)) { showToast('Table not present on this domain: ' + table); return; }
     DBA.table = table;
     DBA.offset = 0;
-    DBA.filters = [];
+    DBA.filters = Array.isArray(filters) ? filters : [];
     sel.value = table;
     dbaTableChanged();
+    DBA.filters = Array.isArray(filters) ? filters : [];
+    dbaRenderFilters();
     await dbaLoadTable();
     const out = document.getElementById('dba_table_out');
     if (out) out.scrollIntoView({ behavior: 'smooth', block: 'center' });
   } catch (e) {
     showToast('Open table failed: ' + e.message);
   }
+}
+
+function dbaOpenTableFiltered(table, col, value) {
+  return dbaOpenTable(table, [{ col, op: '=', value }]);
 }
 
 async function dbaLoadTables() {
