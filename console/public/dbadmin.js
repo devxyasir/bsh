@@ -709,11 +709,20 @@ async function dbaFeedback() {
 /* ---------- tables ---------- */
 
 function dbaFocusUser() {
-  const box = document.getElementById('dba_uid');
-  if (box) {
-    box.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    box.focus();
-  }
+  const sub = [...document.querySelectorAll('#view_dbadmin .subtab')].find(x => /User admin/i.test(x.textContent));
+  if (sub) sub.click();
+  setTimeout(() => {
+    const box = document.getElementById('dba_uid');
+    if (box) {
+      box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      box.focus();
+    }
+  }, 60);
+}
+
+function dbaShowTableCard() {
+  const sub = [...document.querySelectorAll('#view_dbadmin .subtab')].find(x => /All tables/i.test(x.textContent));
+  if (sub) sub.click();
 }
 
 async function dbaOpenTable(table, filters = []) {
@@ -730,8 +739,9 @@ async function dbaOpenTable(table, filters = []) {
     DBA.filters = Array.isArray(filters) ? filters : [];
     dbaRenderFilters();
     await dbaLoadTable();
+    dbaShowTableCard();
     const out = document.getElementById('dba_table_out');
-    if (out) out.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (out) setTimeout(() => out.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
   } catch (e) {
     showToast('Open table failed: ' + e.message);
   }

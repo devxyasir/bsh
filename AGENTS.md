@@ -194,6 +194,21 @@ node console/server.mjs
   official ranking creator may remain unless the endpoint accepts the optional
   creator fields. The `send creator` checkbox attempts that update.
 
+## Mall item editor
+
+- `console/public/app.js` **Mall → Mall item editor** edits the real
+  `mall_items` table through the DB bridge, because `mall_management.php
+  create_item/update_item` ignores image, `price`, `validity_days` and `name`.
+- Fields: item id, item_name, display name, category, price, 7/30-day prices,
+  validity days, status, image upload, SVGA URL and description.
+- Image upload uses `POST /api/upload/image` (raw multipart passthrough to
+  `upload_image.php`); the returned `/assets/...` path is stored in
+  `mall_items.image_url`. Create/update/delete use the DB bridge, so every
+  column is written; delete requires typed `DELETE`.
+- Big Star and Fairy Star only; King Star has no DB bridge.
+- Quick Tools now switches to the **All tables** subtab (or **User admin** for
+  User ops) before scrolling, so the table/log actually opens.
+
 ## DB Admin (console)
 
 - `console/public/dbadmin.js` adds **System → DB Admin**. It calls

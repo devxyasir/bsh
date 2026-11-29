@@ -1285,6 +1285,25 @@ const server = http.createServer(async (req, res) => {
       return send(r.status, r.body);
     }
 
+    // Raw image upload for mall items (the mall endpoint ignores file fields).
+    if (route === '/api/upload/image') {
+      if (req.method !== 'POST') return send(405, { ok: false, error: 'method not allowed' });
+      const contentType = String(req.headers['content-type'] || '');
+      if (!contentType.startsWith('multipart/form-data;')) {
+        return send(415, { ok: false, error: 'multipart/form-data required' });
+      }
+      try {
+        const raw = await readRawBuffer(req);
+        if (!raw.length) return send(400, { ok: false, error: 'empty upload' });
+        const r = await forward('/upload_image.php', {
+          method: 'POST', raw, contentType, auth: 'none', timeout: 120000,
+        });
+        return send(r.status, r.body);
+      } catch (e) {
+        return send(400, { ok: false, error: e.message || String(e) });
+      }
+    }
+
     if (route === '/api/mall-admin/items') {
       const r = await forward('/mall_management.php', {
         method: 'POST',

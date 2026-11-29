@@ -1660,15 +1660,31 @@ function viewEditor() {
     Use the specific write endpoints (mall item, VIP, agency, item grant, etc.) or database/admin access for arbitrary rows.</p>
     <div class="cards">
       <div class="card">
-        <h3><span class="card-title-left">Mall Item CRUD (no auth)</span><span class="chip err">WRITE</span></h3>
-        <p class="desc">mall_management.php accepts create_item / update_item / delete_item with <b>no authentication</b>. Verified live: delete_item returned success and create_item created id 140.</p>
+        <h3><span class="card-title-left">Mall item editor</span><span class="chip err">DB WRITE</span></h3>
+        <p class="desc">Full item editor: image upload, display name, category, base price, 7/30-day prices, validity, SVGA URL, description and status.
+        Writes go through the DB bridge, so image and validity are actually stored. Big Star and Fairy Star only; King Star has no bridge.</p>
         <div class="row">
-          <div><label>item_id</label><input id="mi_id" value="140"></div>
+          <div><label>item_id (load/update/delete)</label><input id="mi_id" value="140"></div>
           <div><label>item_name</label><input id="mi_name" value="ConsoleItem"></div>
+          <div><label>display name</label><input id="mi_label" placeholder="defaults to item_name"></div>
           <div><label>category</label><input id="mi_cat" value="headwear"></div>
-          <div><label>price_7/30</label><input id="mi_price" value="1"></div>
         </div>
+        <div class="row">
+          <div><label>price</label><input id="mi_price" type="number" step="0.01" value="0"></div>
+          <div><label>price_7_days</label><input id="mi_price7" type="number" step="0.01" value="1"></div>
+          <div><label>price_30_days</label><input id="mi_price30" type="number" step="0.01" value="1"></div>
+          <div><label>validity_days</label><input id="mi_validity" type="number" value="30"></div>
+          <div><label>status</label><select id="mi_status"><option value="active">active</option><option value="inactive">inactive</option></select></div>
+        </div>
+        <div class="row">
+          <div><label>Image upload</label><input id="mi_image" type="file" accept="image/jpeg,image/png,image/webp,image/gif" onchange="mallPreviewImage()"></div>
+          <div><label>SVGA / animation URL (optional)</label><input id="mi_svga" placeholder="assets/...svga"></div>
+          <div><label>description</label><input id="mi_desc" placeholder="optional"></div>
+        </div>
+        <input type="hidden" id="mi_image_url" value="">
+        <div id="mi_preview" class="out"><span class="desc">No image selected.</span></div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="secondary" onclick="mallItemLoad()">Load item</button>
           <button class="danger" onclick="mallItemAction('create_item')">Create item</button>
           <button class="danger" onclick="mallItemAction('update_item')">Update item</button>
           <button class="danger" onclick="mallItemAction('delete_item')">Delete item</button>
@@ -1709,25 +1725,146 @@ function viewEditor() {
   </div>`;
 }
 
+function mallDomainKey() {
+  const b = String(window.APP_BASE || '').toLowerCase();
+  if (b.includes('fairystar')) return 'fairy';
+  if (b.includes('kingstar')) return 'king';
+  return 'bigstar';
+}
+
+async function mallDbCall(action, payload) {
+  const domain = mallDomainKey();
+  const r = await fetch('/api/dbadmin/call', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ domain, action, payload: payload || {} }),
+  });
+  const d = await r.json().catch(() => ({ ok: false, error: 'bad JSON' }));
+  if (!r.ok || d.ok === false) throw new Error(d.error || ('HTTP ' + r.status));
+  return d;
+}
+
+function mallNum(id, fallback) {
+  const n = Number(get(id));
+  return Number.isFinite(n) ? n : fallback;
+}
+
+let MALL_PREVIEW_URL = '';
+function mallPreviewImage() {
+  const el = document.getElementById('mi_preview');
+  const f = (document.getElementById('mi_image') || {}).files?.[0];
+  if (MALL_PREVIEW_URL) URL.revokeObjectURL(MALL_PREVIEW_URL);
+  MALL_PREVIEW_URL = '';
+  if (!el) return;
+  if (f) {
+    MALL_PREVIEW_URL = URL.createObjectURL(f);
+    el.innerHTML = '<img src="' + MALL_PREVIEW_URL + '" alt="Mall item preview" style="max-width:120px;max-height:120px;border-radius:8px;border:1px solid var(--border);"> <span class="desc small">' + esc(f.name) + '</span>';
+  } else {
+    const current = get('mi_image_url');
+    el.innerHTML = current
+      ? '<img src="' + esc(/(^https?:)?\/\//i.test(current) ? current : String(window.APP_BASE || '').replace(/\/$/, '') + '/' + current.replace(/^\/+/, '')) + '" alt="Current image" style="max-width:120px;max-height:120px;border-radius:8px;border:1px solid var(--border);">'
+      : '<span class="desc">No image selected.</span>';
+  }
+}
+
+async function mallItemLoad() {
+  const id = mallNum('mi_id', 0);
+  if (!id) { showToast('Enter item id'); return; }
+  try {
+    const d = await mallDbCall('select', { table: 'mall_items', filters: [{ col: 'id', op: '=', value: id }], limit: 1 });
+    const item = (d.data || [])[0];
+    if (!item) { showToast('Item not found'); return; }
+    const set = (k, v) => { const el = document.getElementById(k); if (el) el.value = v == null ? '' : v; };
+    set('mi_name', item.item_name || '');
+    set('mi_label', item.name || '');
+    set('mi_cat', item.category || '');
+    set('mi_price', item.price ?? 0);
+    set('mi_price7', item.price_7_days ?? 0);
+    set('mi_price30', item.price_30_days ?? 0);
+    set('mi_validity', item.validity_days ?? '');
+    set('mi_svga', item.svga_url || '');
+    set('mi_desc', item.description || '');
+    set('mi_status', item.status || 'active');
+    set('mi_image_url', item.image_url || '');
+    const file = document.getElementById('mi_image'); if (file) file.value = '';
+    mallPreviewImage();
+    const out = document.getElementById('out_mall_crud');
+    if (out) out.innerHTML = '<div class="status ok"><span class="dot"></span>Loaded #' + esc(id) + ' · ' + esc(item.item_name || '') + '</div>';
+  } catch (e) {
+    const out = document.getElementById('out_mall_crud');
+    if (out) out.innerHTML = '<div class="status err"><span class="dot"></span>' + esc(e.message) + '</div>';
+  }
+}
+
+async function mallUploadImage() {
+  const f = (document.getElementById('mi_image') || {}).files?.[0];
+  if (!f) return get('mi_image_url') || '';
+  const fd = new FormData();
+  fd.append('image', f);
+  const r = await fetch('/api/upload/image', { method: 'POST', body: fd });
+  const d = await r.json().catch(() => ({ status: 'error', message: 'bad JSON' }));
+  if (!r.ok || d.status === 'error') throw new Error(d.message || ('upload HTTP ' + r.status));
+  return String(d.image_path || '').replace(/^https?:\/\/[^/]+\//, '');
+}
+
+function mallPayload() {
+  const name = get('mi_name').trim();
+  const label = get('mi_label').trim() || name;
+  return {
+    item_name: name,
+    name: label,
+    category: get('mi_cat').trim(),
+    price: mallNum('mi_price', 0),
+    price_7_days: mallNum('mi_price7', 0),
+    price_30_days: mallNum('mi_price30', 0),
+    validity_days: mallNum('mi_validity', null),
+    image_url: get('mi_image_url'),
+    svga_url: get('mi_svga').trim(),
+    description: get('mi_desc').trim(),
+    status: get('mi_status') || 'active',
+  };
+}
+
 async function mallItemAction(action) {
-  const p = new URLSearchParams();
-  p.set('action', action);
-  p.set('item_id', get('mi_id') || '');
-  if (action === 'create_item') {
-    p.set('item_name', get('mi_name') || 'ConsoleItem');
-    p.set('category', get('mi_cat') || 'headwear');
-    p.set('price_7_days', get('mi_price') || '1');
-    p.set('price_30_days', get('mi_price') || '1');
-    p.set('status', 'active');
+  const out = document.getElementById('out_mall_crud');
+  const status = (kind, text) => { if (out) out.innerHTML = '<div class="status ' + kind + '"><span class="dot"></span>' + text + '</div>'; };
+  try {
+    if (action === 'delete_item') {
+      const id = mallNum('mi_id', 0);
+      if (!id) { showToast('Enter item id'); return; }
+      const typed = prompt('Delete mall item #' + id + '? Type DELETE:');
+      if (typed !== 'DELETE') return;
+      const d = await mallDbCall('delete', { table: 'mall_items', filters: [{ col: 'id', op: '=', value: id }], confirm: 'DELETE' });
+      status('ok', 'Item #' + esc(id) + ' deleted.');
+      showToast('Item deleted');
+      return;
+    }
+    const fields = mallPayload();
+    if (!fields.category) { showToast('Category is required'); return; }
+    if (action === 'create_item' && !fields.item_name) { showToast('Item name is required'); return; }
+    const image = await mallUploadImage();
+    fields.image_url = image;
+    if (action === 'create_item') {
+      status('info', 'Uploading and creating…');
+      fields.created_by = 4;
+      const d = await mallDbCall('insert', { table: 'mall_items', fields });
+      const id = d.insert_id || '';
+      if (id) { const el = document.getElementById('mi_id'); if (el) el.value = id; }
+      status('ok', 'Item created' + (id ? ' · #' + esc(id) : '') + '.');
+      showToast('Mall item created');
+      mallPreviewImage();
+    } else if (action === 'update_item') {
+      const id = mallNum('mi_id', 0);
+      if (!id) { showToast('Enter item id'); return; }
+      status('info', 'Uploading and updating…');
+      const d = await mallDbCall('update', { table: 'mall_items', filters: [{ col: 'id', op: '=', value: id }], fields });
+      status('ok', 'Item #' + esc(id) + ' updated.');
+      showToast('Mall item updated');
+      mallPreviewImage();
+    }
+  } catch (e) {
+    status('err', 'Mall item action failed: ' + esc(e.message));
   }
-  if (action === 'update_item') {
-    p.set('item_name', get('mi_name') || '');
-    p.set('category', get('mi_cat') || '');
-    p.set('price_7_days', get('mi_price') || '');
-    p.set('price_30_days', get('mi_price') || '');
-  }
-  const r = await req('POST', 'mall_management.php', { auth: 'none', body: p.toString() });
-  renderApiResponse('out_mall_crud', r, { note: action });
 }
 
 async function showTableRecords(elId) {
