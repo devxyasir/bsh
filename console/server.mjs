@@ -1368,7 +1368,7 @@ const server = http.createServer(async (req, res) => {
       const path = String(b.path || '');
       if (!/^\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]{1,300}$/.test(path) || path.includes('..')) return send(400, { ok: false, error: 'invalid path' });
       const method = String(b.method || 'GET').toUpperCase();
-      if (!['GET', 'POST'].includes(method)) return send(400, { ok: false, error: 'method not allowed' });
+      if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) return send(400, { ok: false, error: 'method not allowed' });
       const token = String(b.token || '').slice(0, 2048);
       const query = b.query && typeof b.query === 'object' ? b.query : {};
       const qs = new URLSearchParams();
@@ -1384,7 +1384,7 @@ const server = http.createServer(async (req, res) => {
       };
       if (token) h.authorization = 'Bearer ' + token;
       let payload;
-      if (method === 'POST') { h['content-type'] = 'application/json'; payload = JSON.stringify(b.body ?? {}); }
+      if (method !== 'GET') { h['content-type'] = 'application/json'; payload = JSON.stringify(b.body ?? {}); }
       const url = 'https://' + host + path + (qs.toString() ? '?' + qs.toString() : '');
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 20000);

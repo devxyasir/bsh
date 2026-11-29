@@ -46,7 +46,7 @@ async function atSend() {
   if (!/^\//.test(path)) { atOut('api_out', 'warn', 'Path must start with /. Load a route first.'); return; }
   const method = atVal('api_method') || 'GET';
   let body = null;
-  if (method === 'POST') {
+  if (method !== 'GET') {
     const raw = atVal('api_body');
     try { body = raw ? JSON.parse(raw) : {}; } catch (e) { atOut('api_out', 'warn', 'Body is not valid JSON.'); return; }
   }
@@ -66,6 +66,27 @@ async function atSend() {
   } finally {
     API_T.busy = false;
   }
+}
+
+
+async function atProbe() {
+  atSaveToken();
+  const host = atVal("api_host") || "api.awanparty.com";
+  const path = atVal("api_path");
+  if (!/^\//.test(path)) { atOut("api_out", "warn", "Path must start with /."); return; }
+  const methods = ["GET", "POST", "PUT", "PATCH", "DELETE"];
+  const rows = [];
+  for (const m of methods) {
+    let body = null;
+    if (m !== "GET") { const raw = atVal("api_body"); try { body = raw ? JSON.parse(raw) : {}; } catch { body = {}; } }
+    try {
+      const d = await atPost("/api/awan/call", { host, path, method: m, token: API_T.token, query: atQuery(), body });
+      const b = d.body || {};
+      rows.push({ m, status: d.status, code: b.errorCodeName || "", msg: (b.errorMsg || "").slice(0, 80) });
+    } catch (e) { rows.push({ m, status: "ERR", code: "", msg: e.message }); }
+  }
+  document.getElementById("api_probe").innerHTML = "<table><thead><tr><th>Method</th><th>Status</th><th>Code</th><th>Message</th></tr></thead><tbody>" +
+    rows.map(r => "<tr><td>" + atH(r.m) + "</td><td>" + atH(r.status) + "</td><td>" + atH(r.code) + "</td><td>" + atH(r.msg) + "</td></tr>").join("") + "</tbody></table>";
 }
 
 async function atScan() {
@@ -106,7 +127,7 @@ function atView() {
         <h3><span class="card-title-left">Request</span> <span class="chip warn">own apps only</span></h3>
         <div class="row">
           <div><label>Host</label><select id="api_host"><option>api.awanparty.com</option><option>api-2.awanparty.com</option></select></div>
-          <div><label>Method</label><select id="api_method"><option>GET</option><option>POST</option></select></div>
+          <div><label>Method</label><select id="api_method"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select></div>
           <div><label>Bearer token</label><input id="api_token" placeholder="paste token (kept locally)"></div>
         </div>
         <div class="row">
@@ -116,8 +137,9 @@ function atView() {
         <div class="row">
           <div><label>POST body (JSON)</label><textarea id="api_body" rows="3" placeholder="{}"></textarea></div>
         </div>
-        <div class="inline"><button onclick="atSend()">Send request</button><button class="secondary" onclick="atLoad()">Load saved token</button></div>
+        <div class="inline"><button onclick="atSend()">Send request</button><button class="secondary" onclick="atProbe()">Probe methods</button><button class="secondary" onclick="atLoad()">Load saved token</button></div>
         <div id="api_out" class="out"></div>
+        <div id="api_probe" class="table-container" style="max-height:200px;"></div>
         <pre id="api_resp" class="out" style="max-height:340px;overflow:auto"></pre>
       </div>
       <div class="card">
