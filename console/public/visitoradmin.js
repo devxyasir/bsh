@@ -7,6 +7,9 @@ const VIS = { rows: [], domain: 'bigstar', loading: false };
 
 function visH(s) { return esc(s == null ? '' : String(s)); }
 function visDomain() {
+  const el = document.getElementById('vis_domain');
+  if (el && el.value) return el.value;
+  if (window.DBA && DBA.domain) return DBA.domain;
   const b = String(window.APP_BASE || '').toLowerCase();
   if (b.includes('fairystar')) return 'fairy';
   if (b.includes('kingstar')) return 'king';
@@ -39,6 +42,7 @@ function visCard() {
     '<p class="desc">Load a profile’s visitors, edit the visit time or visitor, insert a missing visit, or delete a row. ' +
     'This edits the real <code>profile_visitors</code> table; no self/deleted rows are created automatically.</p>' +
     '<div class="row">' +
+      '<div><label>Domain</label><select id="vis_domain" onchange="visLoad()"><option value="bigstar">Big Star</option><option value="fairy">Fairy Star</option><option value="king">King Star (bridge unavailable)</option></select></div>' +
       '<div><label>Profile user_id</label><input id="vis_profile_uid" value="60080090" oninput="visLoad()"></div>' +
       '<div><label>Row id (update/delete)</label><input id="vis_id" placeholder="id"></div>' +
       '<div><label>Visitor user_id</label><input id="vis_visitor_uid" placeholder="visitor id"></div>' +
@@ -70,7 +74,7 @@ async function visLoad() {
       table: 'profile_visitors',
       columns: ['id', 'profile_user_id', 'visitor_user_id', 'visited_at', 'first_visited_at', 'updated_at'],
       filters: [{ col: 'profile_user_id', op: '=', value: pid }],
-      order_by: 'visited_at', order_dir: 'DESC', limit: 100,
+      order_by: 'visited_at', order_dir: 'DESC', limit: 300,
     });
     VIS.rows = d.data || [];
     visRender();
@@ -168,6 +172,11 @@ function visMount() {
     view.appendChild(cards);
   }
   cards.appendChild(visCard());
+  const dom = document.getElementById('vis_domain');
+  if (dom) {
+    dom.value = (window.DBA && DBA.domain) ? DBA.domain : visDomain();
+    if (!dom.value) dom.value = 'bigstar';
+  }
   if (typeof buildSubtabs === 'function') setTimeout(() => buildSubtabs(view), 60);
 }
 

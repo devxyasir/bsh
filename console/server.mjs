@@ -35,6 +35,7 @@ const DB_ACTIONS = new Set([
   'user_bundle', 'user_save', 'user_role', 'user_badge',
   'admin_grant', 'user_ban', 'grant_plan', 'withdraw_review',
   'ranking_review', 'app_setting', 'feedback_reply', 'sync_plans', 'lookups',
+  'batch_insert',
 ]);
 
 async function dbAdminCall(domain, action, payload = {}) {
