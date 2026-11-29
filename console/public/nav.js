@@ -67,6 +67,7 @@ const NAV = [
   { title: 'System', items: [
     { tab: 'games', label: 'Games', icon: 'gamepad' },
     { tab: 'sql', label: 'SQLi Workbench', icon: 'database' },
+    { tab: 'dbadmin', label: 'DB Admin', icon: 'database' },
     { tab: 'tools', label: 'Tools', icon: 'wrench' },
     { tab: 'editor', label: 'Table Editor', icon: 'table' },
   ] },
@@ -92,6 +93,7 @@ const NAV_DESC = {
   sql: 'Injection oracle and database explorer.',
   tools: 'Themes, backpacks, grants and raw HTTP.',
   editor: 'Fetch and edit table rows directly.',
+  dbadmin: 'Direct DB Admin for Big Star, Fairy Star and King Star: users, coins, levels, VIP/SVIP, mastermind, roles, badges and every table.',
   ranking: 'Read-only official board, duplicate/0-tx flags, agency creator recon and a what-if simulator.',
   history: 'Per-user economy ledger (seller, envelopes, gifts, invite income) and official ranking snapshots.',
 };

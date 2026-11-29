@@ -194,6 +194,37 @@ node console/server.mjs
   official ranking creator may remain unless the endpoint accepts the optional
   creator fields. The `send creator` checkbox attempts that update.
 
+## DB Admin (console)
+
+- `console/public/dbadmin.js` adds **System → DB Admin**. It calls
+  `/api/dbadmin/status` and `/api/dbadmin/call`; the console proxies to a
+  token-protected PHP bridge on each domain. **Bridge tokens stay server-side**
+  in `console/.db-admin.json` (git-ignored) and are never sent to the browser.
+- Bridge file: `/assets/service_<random>.php` on each domain. It includes the
+  domain's own `config.php`, uses prepared statements, validates table/column
+  names against `information_schema`, and exposes only:
+  `ping`, `tables`, `describe`, `select`, `insert`, `update`, `delete`,
+  `user_bundle`, `user_save`, `user_role`, `user_badge`. No arbitrary SQL.
+- `console/.db-admin.json` shape:
+  `{ "<key>": { "label", "base", "url", "token" } }`. Add a domain, restart the
+  console, and the tab lists it. Big Star and Fairy Star are deployed; King Star
+  is marked offline because its `upload_image.php` rejects even valid JPGs
+  (`/assets` not writable), so the bridge cannot be placed there yet.
+- User editor: fetch user + `user_coins` + `user_levels` + latest
+  `user_vips`/`user_svips`/`user_mastermind` + roles/badges/agencies, diff only
+  changed fields, confirm, then update. Coins are written to both `users` and
+  `user_coins`; VIP/SVIP/mastermind rows are created/updated and the summary
+  columns on `users` are synced.
+- Generic table browser covers all tables (Big Star 236, Fairy Star 241):
+  describe → select with filters/paging → edit/insert/delete. Delete is only a
+  per-row button and requires typing `DELETE`; there is no bulk delete.
+- Writes are logged to `/tmp/bigstar_db_admin_audit.log`; sensitive user fields
+  (`password`, `api_token`, `exchange_pin_hash`, `fcm_token`, etc.) are redacted
+  in reads and audit entries.
+- Verified 2026-11-29: Big Star/Fairy ping, user bundle, reversible
+  `wealth_level` update, generic insert/select/delete on a disposable
+  `gift_categories` row (row removed), and the DB Admin tab in-browser.
+
 ## No raw SQL runner
 
 - Probed 100+ paths / 275 payloads against the live app. No endpoint accepts

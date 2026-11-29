@@ -24,6 +24,67 @@ const CONFIG = {
   sessionCookie: process.env.SESSION_COOKIE || 'PHPSESSID=896c8b59d3f3f120ee266f9eac1e3205',
 };
 
+// Server-side DB bridge map. Tokens never reach the browser; the console
+// proxies only the actions below. The file is git-ignored.
+const DB_ADMIN_FILE = join(__dirname, '.db-admin.json');
+const DB_ADMIN = (() => {
+  try { return JSON.parse(readFileSync(DB_ADMIN_FILE, 'utf8')); } catch { return {}; }
+})();
+const DB_ACTIONS = new Set([
+  'ping', 'tables', 'describe', 'select', 'update', 'insert', 'delete',
+  'user_bundle', 'user_save', 'user_role', 'user_badge',
+]);
+
+async function dbAdminCall(domain, action, payload = {}) {
+  const conf = DB_ADMIN[domain];
+  if (!conf) throw new Error('unknown domain');
+  if (!conf.url || !conf.token) throw new Error(conf.error || 'bridge not configured');
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 30000);
+  try {
+    const res = await fetch(conf.url, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-admin-token': conf.token,
+        'user-agent': CONFIG.userAgent,
+      },
+      body: JSON.stringify({ action, ...payload }),
+      signal: ctrl.signal,
+    });
+    const text = await res.text();
+    let data;
+    try { data = JSON.parse(text); } catch { data = { ok: false, error: text.slice(0, 300) }; }
+    return { status: res.status, ...data };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function dbAdminStatus() {
+  const result = {};
+  await Promise.all(Object.entries(DB_ADMIN).map(async ([key, conf]) => {
+    if (!conf.url || !conf.token) {
+      result[key] = { label: conf.label || key, base: conf.base || '', available: false, error: conf.error || 'bridge not configured' };
+      return;
+    }
+    try {
+      const r = await dbAdminCall(key, 'ping', {});
+      result[key] = {
+        label: conf.label || key,
+        base: conf.base || '',
+        available: !!r.ok,
+        info: r.data || null,
+        error: r.ok ? '' : (r.error || 'ping failed'),
+      };
+    } catch (e) {
+      result[key] = { label: conf.label || key, base: conf.base || '', available: false, error: e.message || String(e) };
+    }
+  }));
+  return result;
+}
+
+
 // ---- WM Live accounts (multi-account) ----
 // Accounts are added from the WM Daily tab. Credentials live server-side in
 // console/.wm-accounts.json (git-ignored, mode 0600) or in WM_ACCOUNTS. The
@@ -1189,7 +1250,7 @@ const server = http.createServer(async (req, res) => {
 
   try {
     // ---------- static UI ----------
-    const STATIC_FILES = { '/': 'index.html', '/index.html': 'index.html', '/blocks': 'index.html', '/ranking': 'index.html', '/history': 'index.html', '/app.css': 'app.css', '/app.js': 'app.js', '/dx.js': 'dx.js', '/game.js': 'game.js', '/coinseller.js': 'coinseller.js', '/account.js': 'account.js', '/giftws.js': 'giftws.js', '/agency.js': 'agency.js', '/friends.js': 'friends.js', '/chat.js': 'chat.js', '/chat.css': 'chat.css', '/nav.js': 'nav.js', '/picker.js': 'picker.js', '/rooms.js': 'rooms.js', '/reorg.js': 'reorg.js', '/subtabs.js': 'subtabs.js', '/roomlive.js': 'roomlive.js', '/fans.js': 'fans.js', '/leaderboard.js': 'leaderboard.js', '/myfans.js': 'myfans.js', '/credleak.js': 'credleak.js', '/blocks.js': 'blocks.js', '/giftsenders.js': 'giftsenders.js', '/ranking.js': 'ranking.js', '/history.js': 'history.js', '/giftcreator.js': 'giftcreator.js' };
+    const STATIC_FILES = { '/': 'index.html', '/index.html': 'index.html', '/blocks': 'index.html', '/ranking': 'index.html', '/history': 'index.html', '/app.css': 'app.css', '/app.js': 'app.js', '/dx.js': 'dx.js', '/game.js': 'game.js', '/coinseller.js': 'coinseller.js', '/account.js': 'account.js', '/giftws.js': 'giftws.js', '/agency.js': 'agency.js', '/friends.js': 'friends.js', '/chat.js': 'chat.js', '/chat.css': 'chat.css', '/nav.js': 'nav.js', '/picker.js': 'picker.js', '/rooms.js': 'rooms.js', '/reorg.js': 'reorg.js', '/subtabs.js': 'subtabs.js', '/roomlive.js': 'roomlive.js', '/fans.js': 'fans.js', '/leaderboard.js': 'leaderboard.js', '/myfans.js': 'myfans.js', '/credleak.js': 'credleak.js', '/blocks.js': 'blocks.js', '/giftsenders.js': 'giftsenders.js', '/ranking.js': 'ranking.js', '/history.js': 'history.js', '/giftcreator.js': 'giftcreator.js', '/dbadmin.js': 'dbadmin.js' };
     if (STATIC_FILES[route]) {
       const ext = route.endsWith('.css') ? 'text/css; charset=utf-8' : (route.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8');
       const file = await readFile(join(__dirname, 'public', STATIC_FILES[route]), 'utf8');
@@ -1284,6 +1345,32 @@ const server = http.createServer(async (req, res) => {
         method: 'GET', auth: 'static', timeout: 30000,
       });
       return send(r.status, r.body);
+    }
+
+    // ---------- DB admin bridge (tokens stay server-side) ----------
+    if (route === '/api/dbadmin/status') {
+      try {
+        return send(200, { ok: true, domains: await dbAdminStatus() });
+      } catch (e) {
+        return send(500, { ok: false, error: e.message || String(e) });
+      }
+    }
+
+    if (route === '/api/dbadmin/call') {
+      if (req.method !== 'POST') return send(405, { ok: false, error: 'method not allowed' });
+      const b = await readBody(req);
+      const domain = String(b.domain || '').trim();
+      const action = String(b.action || '').trim();
+      if (!DB_ADMIN[domain]) return send(400, { ok: false, error: 'unknown domain' });
+      if (!DB_ACTIONS.has(action)) return send(400, { ok: false, error: 'action not allowed' });
+      const payload = (b.payload && typeof b.payload === 'object') ? { ...b.payload } : {};
+      delete payload.action;
+      try {
+        const r = await dbAdminCall(domain, action, payload);
+        return send(r.status || 200, r);
+      } catch (e) {
+        return send(502, { ok: false, error: e.message || String(e) });
+      }
     }
 
     if (route === '/api/antiban-users') {
