@@ -38,6 +38,46 @@ function agView() {
       </div>
 
       <div class="card">
+        <h3><span class="card-title-left">Agency directory — select &amp; move</span> <span class="chip info">get_all_agencies.php</span></h3>
+        <p class="desc">Three different numbers: <code>agency.php?user_id=</code> returns one <b>own</b> agency;
+        <code>get_all_agencies.php?user_id=</code> lists agencies <b>created by</b> that user (Hayyam: 22); the
+        ranking's <b>Agencies</b> column for a manager is the <b>country-wide</b> total (Pakistan 775, Bangladesh 327).
+        Load all 1,231, or load only the creator's agencies, then filter and tick the rows to move. Owner filter uses
+        the internal numeric user id.</p>
+        <div class="row">
+          <div><label>Search name / code / owner</label><input id="agd_search" placeholder="Hayyam, 42796883, jaffer" oninput="agdRender()"></div>
+          <div><label>Country</label><select id="agd_country" onchange="agdRender()"><option value="all">all</option></select></div>
+          <div><label>Owner user_id (table filter)</label><input id="agd_owner" placeholder="70015641" oninput="agdRender()"></div>
+        </div>
+        <div class="row">
+          <div><label>Created by user_id (server filter)</label><input id="agd_creator" placeholder="10039960"></div>
+          <div style="display:flex;align-items:flex-end;">
+            <button class="secondary" onclick="agdLoadCreator()">Load created by</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <button onclick="agdLoad('')">Load all agencies</button>
+          <button class="secondary" onclick="agdSelectAll(true)">Select all filtered</button>
+          <button class="secondary" onclick="agdSelectAll(false)">Clear selection</button>
+          <span class="desc small" id="agd_count">Not loaded.</span>
+        </div>
+        <div id="agd_list" class="out"><span class="log">Click Load directory to fetch the agency table.</span></div>
+        <hr>
+        <div class="row">
+          <div><label>Target owner user_id</label><input id="agd_target" placeholder="60080090"></div>
+          <div><label>Selected</label><input id="agd_selected" value="0" readonly></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <label style="display:inline-flex;gap:6px;align-items:center;margin:0;font-size:12px;"><input type="checkbox" id="agd_dry" checked style="width:auto;margin:0;"> dry run</label>
+          <button class="danger" onclick="agdMove()">Move selected</button>
+        </div>
+        <p class="desc small">Max 100 selected per run. Live moves change ownership and the 12% commission recipient;
+        the ranking creator stays unless the endpoint accepts the optional creator. The server reads each agency first,
+        so its existing logo and country are preserved.</p>
+        ${outH('agd_move')}
+      </div>
+
+      <div class="card">
         <h3><span class="card-title-left">Agent commission — diamond payout</span> <span class="chip err">NO AUTH · MINTS</span></h3>
         <p class="desc"><code>action=collect_agent_commission</code> credits the agency owner's diamond balance without any staff
         role or owner session. Verified: one call credited <b>2,000,000 diamonds</b> and wrote a row to
@@ -264,6 +304,183 @@ async function agFindBulk() {
   el.innerHTML = '<div class="status ok"><span class="dot"></span>' + ids.length + ' user(s) resolved</div>' +
     '<table class="table"><thead><tr><th>user_id</th><th>agency_id</th><th>name</th><th>code</th><th>country</th><th>created by</th><th>created</th></tr></thead><tbody>' +
     rows.join('') + '</tbody></table>';
+}
+
+/* ---------- agency directory: filter, select, move ---------- */
+
+const AGD = { rows: [], selected: new Set(), loading: false, loaded: false, creator: '' };
+
+function agdVal(id) {
+  const el = document.getElementById(id);
+  return el ? String(el.value || '').trim() : '';
+}
+
+function agdNum(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n.toLocaleString('en-US') : String(v == null ? '' : v);
+}
+
+function agdFiltered() {
+  const term = agdVal('agd_search').toLowerCase();
+  const country = agdVal('agd_country') || 'all';
+  const owner = agdVal('agd_owner');
+  return AGD.rows.filter(a => {
+    if (country !== 'all' && String(a.country || '') !== country) return false;
+    if (owner && String(a.owner_id || '') !== owner) return false;
+    if (!term) return true;
+    return [a.id, a.agency_name, a.agency_code, a.owner_name, a.owner_id]
+      .some(v => String(v == null ? '' : v).toLowerCase().includes(term));
+  });
+}
+
+function agdUpdateCount() {
+  const rows = agdFiltered();
+  const text = AGD.loaded
+    ? rows.length + ' shown · ' + AGD.selected.size + ' selected · ' + AGD.rows.length +
+      (AGD.creator ? ' created by ' + AGD.creator : ' total')
+    : 'Not loaded.';
+  const count = document.getElementById('agd_count');
+  if (count) count.textContent = text;
+  const sel = document.getElementById('agd_selected');
+  if (sel) sel.value = String(AGD.selected.size);
+}
+
+function agdRender() {
+  const box = document.getElementById('agd_list');
+  if (!box) return;
+  if (!AGD.loaded) {
+    box.innerHTML = '<span class="log">Click Load directory to fetch the agency table.</span>';
+    agdUpdateCount();
+    return;
+  }
+  const rows = agdFiltered();
+  if (!rows.length) {
+    box.innerHTML = '<span class="desc">No agencies match these filters.</span>';
+    agdUpdateCount();
+    return;
+  }
+  box.innerHTML = '<div class="table-container" style="max-height:520px">' +
+    '<table class="table"><thead><tr>' +
+    '<th style="width:34px;"></th><th>ID</th><th>Agency</th><th>Code</th><th>Country</th>' +
+    '<th>Owner</th><th>Members</th><th>Created</th>' +
+    '</tr></thead><tbody>' +
+    rows.map(a => {
+      const id = String(a.id);
+      const checked = AGD.selected.has(id) ? ' checked' : '';
+      return '<tr>' +
+        '<td><input type="checkbox" style="width:auto;margin:0;"' + checked +
+          ' onchange="agdToggle(' + Number(id) + ', this.checked)" aria-label="Select agency ' + esc(id) + '"></td>' +
+        '<td><b>' + esc(id) + '</b></td>' +
+        '<td><b>' + esc(a.agency_name || '') + '</b></td>' +
+        '<td>' + esc(a.agency_code || '-') + '</td>' +
+        '<td>' + esc(a.country || '-') + '</td>' +
+        '<td>' + esc(a.owner_name || '-') + '<div class="desc small">' + esc(a.owner_id || '') + '</div></td>' +
+        '<td>' + esc(agdNum(a.member_count != null ? a.member_count : a.members_count || 0)) + '</td>' +
+        '<td class="desc small">' + esc(String(a.created_at || '').slice(0, 10)) + '</td>' +
+        '</tr>';
+    }).join('') + '</tbody></table></div>';
+  agdUpdateCount();
+}
+
+async function agdLoad(creatorId) {
+  if (AGD.loading) return;
+  const creator = String(creatorId || '').trim();
+  if (creator && !/^\d{3,}$/.test(creator)) { showToast('Creator must be an internal numeric user_id'); return; }
+  const box = document.getElementById('agd_list');
+  if (!box) return;
+  AGD.loading = true;
+  box.innerHTML = '<span class="log">' + (creator ? 'Loading agencies created by ' + esc(creator) + '…' : 'Loading all agencies…') + '</span>';
+  try {
+    const r = await fetch('/api/agencies' + (creator ? '?user_id=' + encodeURIComponent(creator) : ''));
+    const d = await r.json();
+    const rows = Array.isArray(d.agencies) ? d.agencies : [];
+    if (!r.ok) throw new Error(d.message || ('HTTP ' + r.status));
+    AGD.rows = rows;
+    AGD.loaded = true;
+    AGD.creator = creator;
+    AGD.selected = new Set([...AGD.selected].filter(id => rows.some(a => String(a.id) === id)));
+
+    const creatorInput = document.getElementById('agd_creator');
+    if (creatorInput) creatorInput.value = creator;
+
+    const countries = [...new Set(rows.map(a => String(a.country || '')).filter(Boolean))].sort();
+    const select = document.getElementById('agd_country');
+    if (select) {
+      const current = select.value || 'all';
+      select.innerHTML = '<option value="all">all</option>' +
+        countries.map(c => '<option value="' + esc(c) + '">' + esc(c) + '</option>').join('');
+      select.value = countries.includes(current) ? current : 'all';
+    }
+    agdRender();
+    showToast('Loaded ' + rows.length + ' agencies' + (creator ? ' created by ' + creator : ''));
+  } catch (e) {
+    AGD.loaded = false;
+    box.innerHTML = '<div class="status err"><span class="dot"></span>' + esc(e.message || String(e)) + '</div>';
+    agdUpdateCount();
+  } finally {
+    AGD.loading = false;
+  }
+}
+
+function agdLoadCreator() {
+  const creator = agdVal('agd_creator');
+  if (!/^\d{3,}$/.test(creator)) { showToast('Enter the internal numeric creator user_id'); return; }
+  agdLoad(creator);
+}
+
+function agdToggle(id, on) {
+  if (on) AGD.selected.add(String(id));
+  else AGD.selected.delete(String(id));
+  agdUpdateCount();
+}
+
+function agdSelectAll(on) {
+  if (!AGD.loaded) { showToast('Load the directory first'); return; }
+  if (on) agdFiltered().forEach(a => AGD.selected.add(String(a.id)));
+  else AGD.selected.clear();
+  agdRender();
+}
+
+async function agdMove() {
+  if (!AGD.loaded) { showToast('Load the directory first'); return; }
+  const target = agdVal('agd_target');
+  if (!/^\d{3,}$/.test(target)) { showToast('Target owner must be an internal numeric user_id'); return; }
+  const chosen = AGD.rows.filter(a => AGD.selected.has(String(a.id)));
+  if (!chosen.length) { showToast('Tick at least one agency'); return; }
+  if (chosen.length > 100) {
+    showToast('Select at most 100 agencies per run — narrow the filter');
+    agBulkRender('out_agd_move', {
+      ok: false,
+      dryRun: !!(document.getElementById('agd_dry') || {}).checked,
+      error: chosen.length + ' selected. The move endpoint caps at 100 per run; narrow the filter and repeat.',
+      results: [],
+    }, 'move');
+    return;
+  }
+
+  const dry = !!(document.getElementById('agd_dry') || {}).checked;
+  if (!dry && !confirm('LIVE move ' + chosen.length + ' selected agency(s) to owner ' + target +
+    '?\n\nThis changes ownership and the 12% commission recipient. Continue?')) return;
+
+  const agencies = chosen.map(a => ({ id: String(a.id), name: a.agency_name || '', country: a.country || '' }));
+  try {
+    const r = await fetch('/api/agency/bulk-move', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        agencies,
+        targetUserId: target,
+        dryRun: dry,
+        confirm: dry ? '' : 'MOVE',
+      }),
+    });
+    const d = await r.json();
+    agBulkRender('out_agd_move', d, 'move');
+    showToast(dry ? 'Dry run complete' : 'Move complete');
+    if (!dry) agdLoad(AGD.creator);
+  } catch (e) {
+    agBulkRender('out_agd_move', { ok: false, error: String(e), results: [] }, 'move');
+  }
 }
 
 async function agBalanceOf(uid) {

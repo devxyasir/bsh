@@ -948,9 +948,9 @@ async function bulkMoveAgencies({ agencies, targetUserId, dryRun, changeCreator,
   const results = [];
   for (const a of list) {
     const id = String(a.id || '').trim();
-    const name = String(a.name || '').trim();
-    const country = String(a.country || '').trim();
-    const logo = String(a.logo_url || '').trim();
+    let name = String(a.name || '').trim();
+    let country = String(a.country || '').trim();
+    let logo = String(a.logo_url || '').trim();
     if (!id) {
       results.push({ id, ok: false, error: 'agency id required' });
       continue;
@@ -960,14 +960,28 @@ async function bulkMoveAgencies({ agencies, targetUserId, dryRun, changeCreator,
       continue;
     }
 
+    // The directory list has no logo. Read the agency before updating so an
+    // ownership move does not blank the existing logo or country.
+    if (!logo || !country || !name) {
+      try {
+        const d = await forward('/agency_manager.php', {
+          method: 'POST', form: { action: 'get', agency_id: id }, auth: 'static', timeout: 15000,
+        });
+        const detail = (d.body && d.body.data) || {};
+        name = name || String(detail.agency_name || '').trim();
+        country = country || String(detail.country || '').trim();
+        logo = logo || String(detail.logo_url || '').trim();
+      } catch (e) {}
+    }
+
     const form = {
       action: 'update',
       agency_id: id,
       agency_name: name || ('Agency ' + id),
       user_id: target,
-      country,
-      logo_url: logo,
     };
+    if (country) form.country = country;
+    if (logo) form.logo_url = logo;
     if (changeCreator && newCreator) {
       form.created_by_admin_id = String(newCreator);
       form.admin_id = String(newCreator);
@@ -1261,7 +1275,14 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (route === '/api/agencies') {
-      const r = await forward('/get_all_agencies.php');
+      const qs = new URLSearchParams();
+      for (const k of ['user_id', 'admin_id', 'country', 'limit', 'offset', 'search']) {
+        const v = url.searchParams.get(k);
+        if (v) qs.set(k, v);
+      }
+      const r = await forward('/get_all_agencies.php' + (qs.toString() ? '?' + qs.toString() : ''), {
+        method: 'GET', auth: 'static', timeout: 30000,
+      });
       return send(r.status, r.body);
     }
 

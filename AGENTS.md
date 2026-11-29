@@ -153,14 +153,34 @@ node console/server.mjs
   `GET /api/transaction-history/all?...` loops pages (cap 200 × 100 rows).
 - `GET /api/ranking/history?user_id=` reads `console/.ranking-history.json`;
   the board records a snapshot (page 1 / limit 50) at most every ~55s.
-- Agency tab: **Bulk agency move** and **Bulk commission collect** cards.
-  `POST /api/agency/bulk-move` and `/api/agency/bulk-collect`; dry run is on by
-  default; live calls need `confirm: "MOVE"` / `"COLLECT"`. Max 100 moves / 50
-  collects per run. Writes are appended to `console/.agency-ops.log`.
-- There is no agency-list endpoint. `agency.php?user_id=` returns the source’s
-  own agency (load button); for created/downline agencies, copy `id|name|country`
-  from the app’s agency/admin list or the `agencies` table (SQLi Workbench/DB)
-  and paste into the bulk card. Run in batches of 100.
+- Agency tab: **Bulk agency move**, **Agency directory — select & move** and
+  **Bulk commission collect** cards. `POST /api/agency/bulk-move` and
+  `/api/agency/bulk-collect`; dry run is on by default; live calls need
+  `confirm: "MOVE"` / `"COLLECT"`. Max 100 moves / 50 collects per run. Writes are
+  appended to `console/.agency-ops.log`.
+- Agency directory: `GET /api/agencies` proxies `get_all_agencies.php` and passes
+  `user_id`, `admin_id`, `country`, `limit`, `offset`, `search`. The source
+  returns all 1,231 agencies with id, name, code, country, `owner_id`,
+  `owner_name`, `member_count`, created date. The UI filters client-side by
+  search/country/owner, shows a checkbox per row, and moves only the ticked rows.
+- **`user_id` on `get_all_agencies.php` filters by creator**
+  (`created_by_admin_id`), not owner. Example: `?user_id=10039960` (Hayyam)
+  returns 22 agencies he created, whose owners are other users. The table’s
+  `owner_id`/`owner_name` are the current owners. The UI exposes both:
+  **Load created by** (server creator filter) and **Owner user_id** (table
+  filter). `agency.php?user_id=` is different again: it returns the single
+  agency the user belongs to.
+- The ranking's **Agencies** column for a manager is the **country-wide** total
+  (Pakistan 775, Bangladesh 327), not that user's list; e.g. Hayyam shows 775,
+  created 22, and `agency.php` returns 1.
+- `agency_manager.php` also supports `action=get` (one agency details incl. logo)
+  and `action=get_all` (direct creator list, filter `admin_id` +
+  `created_by_role` + `country`, paginated; `created_by_role=assistant_manager`
+  returned Hayyam's 22 direct agencies). `get_agencies_report` ignores filters
+  and returns all 1,231.
+- The move code reads `agency_manager.php action=get` before a live update when
+  the directory did not supply a logo, so the existing `logo_url` and country
+  are preserved instead of being blanked.
 - `mall_management.php?action=run_sql` is **not available** (returns “Invalid
   action”); the Table Editor’s Raw SQL card is a dead end. The working write path
   is `agency_manager.php action=update` per agency / bulk card.
