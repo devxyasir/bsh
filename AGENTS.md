@@ -215,6 +215,17 @@ node console/server.mjs
   changed fields, confirm, then update. Coins are written to both `users` and
   `user_coins`; VIP/SVIP/mastermind rows are created/updated and the summary
   columns on `users` are synced.
+- Admin actions: coin grant/deduct with `admin_coin_transactions` ledger entries,
+  ban/unban with `user_bans` + `user_ban_history`, VIP/SVIP/mastermind
+  grant/extend/remove, withdrawal approve/reject/paid, official-ranking claim
+  approve/reject/fulfill, `app_settings` upsert, and feedback replies. All writes
+  use the actor id in the form (default admin id 4).
+- Test admin: `admins.id = 4`, username `test`, role `admin`, country `Global`,
+  bcrypt hash, active. The app's `/admin/process_login.php` is missing (404), so
+  this row cannot log into the `/admin/` login page; it is used as the DB admin
+  actor/audit id. Credentials are not stored in the repo.
+- Big Star/Fairy Star bridges deployed as `/assets/service_<random>.php`; King
+  Star remains offline because its upload path is not writable.
 - Generic table browser covers all tables (Big Star 236, Fairy Star 241):
   describe → select with filters/paging → edit/insert/delete. Delete is only a
   per-row button and requires typing `DELETE`; there is no bulk delete.

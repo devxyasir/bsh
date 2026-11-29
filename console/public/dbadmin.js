@@ -94,6 +94,72 @@ function dbaView() {
       </div>
 
       <div class="card">
+        <h3><span class="card-title-left">Admin actions</span> <span class="chip warn">direct DB · confirm first</span></h3>
+        <p class="desc">Business actions write the real tables, not the old API. Coins are written to <code>users</code> + <code>user_coins</code> with an <code>admin_coin_transactions</code> ledger row. Bans write <code>user_bans</code> + <code>user_ban_history</code>.</p>
+        <div class="row">
+          <div><label>Admin id (actor)</label><input id="dba_admin_id" type="number" min="1" value="4"></div>
+          <div><label>Admin note</label><div class="desc small">Created admin <b>test</b> (id 4, role admin, Global) is the default actor.</div></div>
+        </div>
+
+        <h3><span class="card-title-left">Coins</span></h3>
+        <div class="row">
+          <div><label>User id</label><input id="dba_g_uid" placeholder="60080090"></div>
+          <div><label>Gold delta</label><input id="dba_g_gold" type="number" step="0.01" value="0"></div>
+          <div><label>Diamond delta</label><input id="dba_g_diamond" type="number" step="0.01" value="0"></div>
+          <div><label>Reason</label><input id="dba_g_reason" placeholder="admin adjustment"></div>
+        </div>
+        <button onclick="dbaGrant()">Apply coin change</button>
+
+        <hr>
+        <h3><span class="card-title-left">Ban / unban</span></h3>
+        <div class="row">
+          <div><label>User id</label><input id="dba_b_uid" placeholder="60080090"></div>
+          <div><label>Action</label><select id="dba_b_op"><option value="ban">ban</option><option value="unban">unban</option></select></div>
+          <div><label>Days (0 = permanent)</label><input id="dba_b_days" type="number" min="0" value="0"></div>
+          <div><label>Reason</label><input id="dba_b_reason" placeholder="reason"></div>
+        </div>
+        <button onclick="dbaBan()">Apply ban change</button>
+
+        <hr>
+        <h3><span class="card-title-left">VIP / SVIP / Mastermind</span></h3>
+        <div class="row">
+          <div><label>User id</label><input id="dba_p_uid" placeholder="60080090"></div>
+          <div><label>Type</label><select id="dba_p_type"><option value="vip">VIP</option><option value="svip">SVIP</option><option value="mastermind">Mastermind</option></select></div>
+          <div><label>Action</label><select id="dba_p_op"><option value="grant">grant / extend</option><option value="remove">remove</option></select></div>
+          <div><label>Level</label><input id="dba_p_level" type="number" min="1" value="1"></div>
+          <div><label>Days</label><input id="dba_p_days" type="number" min="0" value="30"></div>
+          <div><label>Note</label><input id="dba_p_note" placeholder="grant note"></div>
+        </div>
+        <button onclick="dbaPlan()">Apply plan</button>
+
+        <hr>
+        <h3><span class="card-title-left">Withdrawals / ranking / settings</span></h3>
+        <div class="row">
+          <div><label>Withdrawal id</label><input id="dba_w_id" placeholder="id"></div>
+          <div><label>Action</label><select id="dba_w_op"><option value="approve">approve</option><option value="reject">reject</option><option value="paid">paid</option></select></div>
+          <div><label>Note</label><input id="dba_w_note" placeholder="note"></div>
+          <div style="display:flex;align-items:flex-end;"><button class="secondary" onclick="dbaWithdraw()">Review withdrawal</button></div>
+        </div>
+        <div class="row">
+          <div><label>Ranking claim id</label><input id="dba_r_id" placeholder="id"></div>
+          <div><label>Action</label><select id="dba_r_op"><option value="approve">approve</option><option value="reject">reject</option><option value="fulfill">fulfill</option></select></div>
+          <div><label>Note</label><input id="dba_r_note" placeholder="note"></div>
+          <div style="display:flex;align-items:flex-end;"><button class="secondary" onclick="dbaRanking()">Review claim</button></div>
+        </div>
+        <div class="row">
+          <div><label>Setting key</label><input id="dba_s_key" placeholder="setting_key"></div>
+          <div><label>Value</label><input id="dba_s_value" placeholder="value"></div>
+          <div style="display:flex;align-items:flex-end;"><button class="secondary" onclick="dbaSetting()">Save setting</button></div>
+        </div>
+        <div class="row">
+          <div><label>Feedback id</label><input id="dba_f_id" placeholder="id"></div>
+          <div><label>Reply</label><input id="dba_f_reply" placeholder="reply"></div>
+          <div style="display:flex;align-items:flex-end;"><button class="secondary" onclick="dbaFeedback()">Reply</button></div>
+        </div>
+        <div id="dba_actions_out" class="out" style="margin-top:10px;"><span class="log">No admin action applied.</span></div>
+      </div>
+
+      <div class="card">
         <h3><span class="card-title-left">All tables</span> <span class="chip warn">generic CRUD</span></h3>
         <div class="row">
           <div><label>Table</label><select id="dba_table" onchange="dbaTableChanged()"><option value="">Load tables…</option></select></div>
@@ -361,6 +427,124 @@ async function dbaDeleteUser() {
     DBA.bundle = null;
     dbaClearUser();
   } catch (e) { showToast('Delete failed: ' + e.message); }
+}
+
+/* ---------- admin actions ---------- */
+
+function dbaActionOut(kind, html) {
+  const el = document.getElementById('dba_actions_out');
+  if (el) el.innerHTML = dbaStatus(kind, html);
+}
+
+function dbaReloadIfUser(uid) {
+  const b = DBA.bundle;
+  if (b && b.user && String(b.user.id) === String(uid)) {
+    const input = document.getElementById('dba_uid');
+    if (input) input.value = String(uid);
+    dbaLoadUser();
+  }
+}
+
+async function dbaGrant() {
+  const uid = dbaNum('dba_g_uid', 0);
+  const gold = Number(dbaVal('dba_g_gold') || 0);
+  const diamond = Number(dbaVal('dba_g_diamond') || 0);
+  const reason = dbaVal('dba_g_reason');
+  if (!uid) { showToast('Enter user id'); return; }
+  if (!Number.isFinite(gold) || !Number.isFinite(diamond) || (!gold && !diamond)) { showToast('Enter a gold or diamond delta'); return; }
+  if (!confirm('Apply coins to user #' + uid + '?\n\nGold: ' + gold + '\nDiamonds: ' + diamond + '\nReason: ' + reason)) return;
+  dbaActionOut('info', 'Applying coin change…');
+  try {
+    const d = await dbaCall('admin_grant', { user_id: uid, gold_delta: gold, diamond_delta: diamond, reason, admin_id: dbaNum('dba_admin_id', 1) });
+    dbaActionOut('ok', 'User #' + dbaH(uid) + ' · gold ' + dbaH(d.before && d.before.gold) + ' → ' + dbaH(d.after && d.after.gold) +
+      ' · diamonds ' + dbaH(d.before && d.before.diamond) + ' → ' + dbaH(d.after && d.after.diamond));
+    dbaReloadIfUser(uid);
+    showToast('Coins updated');
+  } catch (e) { dbaActionOut('err', dbaH(e.message)); }
+}
+
+async function dbaBan() {
+  const uid = dbaNum('dba_b_uid', 0);
+  const op = dbaVal('dba_b_op') || 'ban';
+  const days = dbaNum('dba_b_days', 0);
+  const reason = dbaVal('dba_b_reason');
+  if (!uid) { showToast('Enter user id'); return; }
+  if (!confirm(op.toUpperCase() + ' user #' + uid + '?' + (op === 'ban' ? '\nDays: ' + days + '\nReason: ' + reason : ''))) return;
+  dbaActionOut('info', 'Applying ban change…');
+  try {
+    const d = await dbaCall('user_ban', { user_id: uid, op, days, reason, admin_id: dbaNum('dba_admin_id', 1) });
+    dbaActionOut('ok', 'User #' + dbaH(uid) + ' · ' + dbaH(op) + (d.expires_at ? ' · expires ' + dbaH(d.expires_at) : ''));
+    dbaReloadIfUser(uid);
+    showToast('Ban updated');
+  } catch (e) { dbaActionOut('err', dbaH(e.message)); }
+}
+
+async function dbaPlan() {
+  const uid = dbaNum('dba_p_uid', 0);
+  const type = dbaVal('dba_p_type') || 'vip';
+  const op = dbaVal('dba_p_op') || 'grant';
+  const level = dbaNum('dba_p_level', 1);
+  const days = dbaNum('dba_p_days', 30);
+  const note = dbaVal('dba_p_note');
+  if (!uid) { showToast('Enter user id'); return; }
+  if (!confirm((op === 'remove' ? 'Remove ' : 'Grant ') + type + ' for user #' + uid + '?' + (op === 'grant' ? '\nLevel: ' + level + '\nDays: ' + days : ''))) return;
+  dbaActionOut('info', 'Applying plan…');
+  try {
+    const d = await dbaCall('grant_plan', { user_id: uid, type, op, level, days, note, admin_id: dbaNum('dba_admin_id', 1) });
+    dbaActionOut('ok', 'User #' + dbaH(uid) + ' · ' + dbaH(type) + ' ' + dbaH(op) + ' · level ' + dbaH(d.level) + (d.expires_at ? ' · expires ' + dbaH(d.expires_at) : ''));
+    dbaReloadIfUser(uid);
+    showToast('Plan updated');
+  } catch (e) { dbaActionOut('err', dbaH(e.message)); }
+}
+
+async function dbaWithdraw() {
+  const id = dbaNum('dba_w_id', 0);
+  const op = dbaVal('dba_w_op') || 'approve';
+  const note = dbaVal('dba_w_note');
+  if (!id) { showToast('Enter withdrawal id'); return; }
+  if (!confirm('Set withdrawal #' + id + ' to ' + op + '?')) return;
+  dbaActionOut('info', 'Reviewing withdrawal…');
+  try {
+    const d = await dbaCall('withdraw_review', { id, op, note, admin_id: dbaNum('dba_admin_id', 1) });
+    dbaActionOut('ok', 'Withdrawal #' + dbaH(id) + ' · ' + dbaH(d.status));
+  } catch (e) { dbaActionOut('err', dbaH(e.message)); }
+}
+
+async function dbaRanking() {
+  const id = dbaNum('dba_r_id', 0);
+  const op = dbaVal('dba_r_op') || 'approve';
+  const note = dbaVal('dba_r_note');
+  if (!id) { showToast('Enter claim id'); return; }
+  if (!confirm('Set ranking claim #' + id + ' to ' + op + '?')) return;
+  dbaActionOut('info', 'Reviewing claim…');
+  try {
+    const d = await dbaCall('ranking_review', { id, op, note, admin_id: dbaNum('dba_admin_id', 1) });
+    dbaActionOut('ok', 'Claim #' + dbaH(id) + ' · ' + dbaH(d.status));
+  } catch (e) { dbaActionOut('err', dbaH(e.message)); }
+}
+
+async function dbaSetting() {
+  const key = dbaVal('dba_s_key');
+  const value = dbaVal('dba_s_value');
+  if (!key) { showToast('Enter setting key'); return; }
+  if (!confirm('Save app setting ' + key + '?')) return;
+  dbaActionOut('info', 'Saving setting…');
+  try {
+    const d = await dbaCall('app_setting', { key, value });
+    dbaActionOut('ok', 'Setting ' + dbaH(d.key) + ' saved.');
+  } catch (e) { dbaActionOut('err', dbaH(e.message)); }
+}
+
+async function dbaFeedback() {
+  const id = dbaNum('dba_f_id', 0);
+  const reply = dbaVal('dba_f_reply');
+  if (!id || !reply) { showToast('Enter feedback id and reply'); return; }
+  if (!confirm('Reply to feedback #' + id + '?')) return;
+  dbaActionOut('info', 'Saving reply…');
+  try {
+    const d = await dbaCall('feedback_reply', { id, reply });
+    dbaActionOut('ok', 'Feedback #' + dbaH(d.id) + ' replied.');
+  } catch (e) { dbaActionOut('err', dbaH(e.message)); }
 }
 
 /* ---------- tables ---------- */
