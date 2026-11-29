@@ -252,6 +252,14 @@ node console/server.mjs
   role, badge and admin-actor fields are selectable dropdowns, not manual IDs.
   `sync_plans` repairs stale `users.vip_level` / `svip_level` /
   `mastermind_active` from active assignment rows.
+- **Game winning level** is domain-specific. Fairy Star has
+  `users.game_winning_level`, `game_winning_current_coins` and
+  `game_winning_lifetime_coins`; the editor shows/updates them only when the
+  columns exist. Big Star does not have these columns (no DDL was applied).
+- **Visitors admin** lives under Users/Fans (`visitoradmin.js`) and edits the
+  real `profile_visitors` table: load a profile's visitors, edit visitor/times,
+  insert a visit, delete with typed `DELETE`. Verified against
+  `profile_user_id=60080090` (13 rows) and a disposable insert/update/delete.
 - Test admin: `admins.id = 4`, username `test`, role `admin`, country `Global`,
   bcrypt hash, active. The app's `/admin/process_login.php` is missing (404), so
   this row cannot log into the `/admin/` login page; it is used as the DB admin

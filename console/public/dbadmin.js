@@ -382,6 +382,7 @@ function dbaRenderUser() {
           <tr><td>Diamonds</td><td><b>${dbaH(diamond)}</b></td></tr>
           <tr><td>Wealth level</td><td><b>${dbaH(u.wealth_level || 0)}</b> · sending L${dbaH(l.sending_level ?? 1)} / ${dbaH(l.sending_exp ?? 0)} exp</td></tr>
           <tr><td>Charm level</td><td><b>${dbaH(l.receiving_level ?? 1)}</b> · receiving / charm EXP ${dbaH(l.receiving_exp ?? 0)}</td></tr>
+          ${Object.prototype.hasOwnProperty.call(u, 'game_winning_level') ? '<tr><td>Game winning level</td><td><b>' + dbaH(u.game_winning_level || 0) + '</b> · current ' + dbaH(u.game_winning_current_coins || 0) + ' · lifetime ' + dbaH(u.game_winning_lifetime_coins || 0) + '</td></tr>' : ''}
           <tr><td>VIP</td><td>L${dbaH(vipLevel)} · ${Number(v.is_active || 0) ? 'active' : 'inactive'}${v.expires_at ? ' · ' + dbaH(v.expires_at) : ''}</td></tr>
           <tr><td>SVIP</td><td>L${dbaH(svipLevel)} · ${Number(s.is_active || 0) ? 'active' : 'inactive'}${s.expires_at ? ' · ' + dbaH(s.expires_at) : ''} · score ${dbaH(u.svip_score || 0)}</td></tr>
           <tr><td>Mastermind</td><td>${Number(u.mastermind_active ?? m.is_active ?? 0) ? 'active' : 'inactive'}${m.expires_at ? ' · ' + dbaH(m.expires_at) : ''}</td></tr>
@@ -437,6 +438,13 @@ function dbaRenderUser() {
       ${dbaInput('dbu_r_exp', 'Charm EXP (receiving)', l.receiving_exp ?? 0, 'number')}
       ${dbaInput('dbu_r_level', 'Charm level (receiving)', l.receiving_level ?? 1, 'number')}
     </div>
+    ${Object.prototype.hasOwnProperty.call(u, 'game_winning_level')
+      ? `<div class="row">
+      ${dbaInput('dbu_game_level', 'Game winning level', u.game_winning_level || 0, 'number')}
+      ${dbaInput('dbu_game_current', 'Game current coins', u.game_winning_current_coins || 0, 'number')}
+      ${dbaInput('dbu_game_lifetime', 'Game lifetime coins', u.game_winning_lifetime_coins || 0, 'number')}
+    </div>`
+      : '<p class="desc small">Game winning level columns are not present on this domain (Big Star lacks them; Fairy Star has them).</p>'}
     <h3><span class="card-title-left">VIP / SVIP</span></h3>
     <div class="row">
       ${dbaInput('dbu_vip', 'VIP level', vipLevel, 'number')}
@@ -518,6 +526,11 @@ async function dbaApplyUser() {
   put('sending_level', dbaNum('dbu_s_level', 1), Number(l.sending_level || 1));
   put('receiving_exp', dbaNum('dbu_r_exp', 0), Number(l.receiving_exp || 0));
   put('receiving_level', dbaNum('dbu_r_level', 1), Number(l.receiving_level || 1));
+  if (document.getElementById('dbu_game_level')) {
+    put('game_winning_level', dbaNum('dbu_game_level', 1), Number(u.game_winning_level || 1));
+    put('game_winning_current_coins', dbaNum('dbu_game_current', 0), Number(u.game_winning_current_coins || 0));
+    put('game_winning_lifetime_coins', dbaNum('dbu_game_lifetime', 0), Number(u.game_winning_lifetime_coins || 0));
+  }
   put('vip_level', dbaNum('dbu_vip', 0), Number(u.vip_level ?? v.vip_level ?? 0));
   put('vip_active', Number(dbaVal('dbu_vip_active')), Number(v.is_active || 0));
   const vipExp = dbaDateOrNull('dbu_vip_exp');
