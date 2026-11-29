@@ -6,9 +6,10 @@
 
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { networkInterfaces } from 'node:os';
 import crypto from 'node:crypto';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -285,6 +286,15 @@ const AUTH_PASS = loadPassword();
 const SESSION_SECRET = loadSecret();
 const SESSION_TTL = 7 * 24 * 3600;
 
+// Printed on every start so a phone/Termux session can log in without hunting
+// for the password file. Set CONSOLE_PASS to override the saved value.
+console.log('====================================');
+console.log('       BIG STAR CONSOLE LOGIN       ');
+console.log('====================================');
+console.log('Username: ' + AUTH_USER);
+console.log('Password: ' + AUTH_PASS);
+console.log('====================================');
+
 function safeEq(a, b) {
   const x = Buffer.from(String(a));
   const y = Buffer.from(String(b));
@@ -423,7 +433,7 @@ function setTarget(v) {
 }
 
 // Forward a request to the target backend.
-async function forward(path, { method = 'GET', body, form, auth = 'static', cookie = false } = {}) {
+async function forward(path, { method = 'GET', body, form, auth = 'static', cookie = false, timeout = 0 } = {}) {
   const url = TARGET + (path.startsWith('/') ? path : '/' + path);
   const headers = { 'user-agent': CONFIG.userAgent, 'accept': 'application/json' };
   if (auth === 'static') headers['authorization'] = `Bearer ${CONFIG.masterToken}`;
@@ -439,11 +449,587 @@ async function forward(path, { method = 'GET', body, form, auth = 'static', cook
     headers['content-type'] = 'application/json';
   }
 
-  const res = await fetch(url, opts);
-  const text = await res.text();
-  let parsed = text;
-  try { parsed = JSON.parse(text); } catch {}
-  return { status: res.status, body: parsed, raw: text };
+  let timer = null;
+  if (timeout > 0) {
+    const ctrl = new AbortController();
+    opts.signal = ctrl.signal;
+    timer = setTimeout(() => ctrl.abort(), timeout);
+  }
+  try {
+    const res = await fetch(url, opts);
+    const text = await res.text();
+    let parsed = text;
+    try { parsed = JSON.parse(text); } catch {}
+    return { status: res.status, body: parsed, raw: text };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+// ---------- gift senders: server-side user + gold balance cache ----------
+// The public user list has no balance, so the loader reads every user detail
+// once, sorts by gold, and caches the result. The browser only sees the cache.
+const GIFT_CACHE_FILE = join(__dirname, '.gift-senders.json');
+const GIFT_CACHE_TTL = 30 * 60 * 1000;
+const GIFT_SENDERS = {
+  users: [],
+  base: '',
+  loading: false,
+  done: 0,
+  total: 0,
+  errors: 0,
+  startedAt: 0,
+  loadedAt: 0,
+  lastError: '',
+};
+
+function loadGiftCache() {
+  try {
+    const raw = JSON.parse(readFileSync(GIFT_CACHE_FILE, 'utf8'));
+    if (raw && raw.base === TARGET && Array.isArray(raw.users)) {
+      GIFT_SENDERS.users = raw.users;
+      GIFT_SENDERS.base = raw.base;
+      GIFT_SENDERS.loadedAt = Number(raw.loadedAt) || 0;
+      GIFT_SENDERS.total = raw.users.length;
+      GIFT_SENDERS.done = raw.users.length;
+    }
+  } catch {}
+}
+loadGiftCache();
+
+function giftSendersPayload() {
+  const wrongBase = !!GIFT_SENDERS.base && GIFT_SENDERS.base !== TARGET;
+  return {
+    ok: true,
+    loading: GIFT_SENDERS.loading,
+    done: GIFT_SENDERS.done,
+    total: GIFT_SENDERS.total,
+    errors: GIFT_SENDERS.errors,
+    loadedAt: GIFT_SENDERS.loadedAt,
+    stale: wrongBase || !GIFT_SENDERS.loadedAt || Date.now() - GIFT_SENDERS.loadedAt > GIFT_CACHE_TTL,
+    lastError: GIFT_SENDERS.lastError,
+    users: GIFT_SENDERS.loading || wrongBase ? [] : GIFT_SENDERS.users,
+  };
+}
+
+async function loadGiftSellerList() {
+  const r = await forward('/coin_seller_api.php', {
+    method: 'POST',
+    form: { action: 'list', api_token: CONFIG.apiToken },
+    auth: 'static',
+    timeout: 30000,
+  });
+  const body = r.body || {};
+  const raw = Array.isArray(body.sellers) ? body.sellers : (Array.isArray(body.merchants) ? body.merchants : []);
+  const map = new Map();
+  for (const s of raw) {
+    const id = String(s.user_id || s.id || '').trim();
+    if (!id) continue;
+    map.set(id, {
+      seller: true,
+      sellerBalance: Number(s.coins_wallet_balance ?? s.merchant_coins ?? s.stock ?? 0) || 0,
+      sellerGold: null,
+      sellerDiamonds: null,
+      sellerType: String(s.seller_type || ''),
+      sellerStatus: String(s.seller_status || ''),
+      sellerParentId: s.seller_parent_id == null ? '' : String(s.seller_parent_id),
+      sellerWallet: String(s.coins_wallet_label || s.coins_wallet_key || ''),
+      sellerUniqueId: String(s.unique_user_id || ''),
+      sellerName: String(s.name || s.username || ''),
+      sellerCountry: String(s.country || ''),
+      sellerProfile: String(s.profile_url || s.profile_image || ''),
+      sellerEmail: String(s.email || ''),
+      agencyCoins: Number(s.agency_coins) || 0,
+    });
+  }
+
+  // Seller-only accounts are not in get_all_users.php, so their normal user
+  // gold is unknown. Read it by internal id so the "user gold" column and the
+  // by-ID balance check agree. Keep this small: the seller list is ~20 rows.
+  const entries = [...map.entries()];
+  let cursor = 0;
+  const worker = async () => {
+    while (true) {
+      const i = cursor++;
+      if (i >= entries.length) return;
+      const [id, seller] = entries[i];
+      try {
+        const bal = await forward('/User_Coins_Balance_API.php?user_id=' + encodeURIComponent(id), {
+          auth: 'static',
+          timeout: 15000,
+        });
+        const data = bal.body && bal.body.data;
+        if (data) {
+          seller.sellerGold = Number(data.gold_coins) || 0;
+          seller.sellerDiamonds = Number(data.diamond_coins) || 0;
+        }
+      } catch {}
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(5, entries.length) }, worker));
+  return map;
+}
+
+function mergeSellerMap(users, sellerMap) {
+  const byId = new Map(users.map(u => [String(u.id), u]));
+  for (const [id, s] of sellerMap) {
+    let u = byId.get(id);
+    if (!u) {
+      u = {
+        id,
+        publicId: s.sellerUniqueId || id,
+        name: s.sellerName || s.sellerUniqueId || id,
+        username: s.sellerName || s.sellerUniqueId || id,
+        email: s.sellerEmail || '',
+        country: s.sellerCountry || '',
+        gender: '',
+        goldCoins: 0,
+        diamondCoins: 0,
+        availableCoins: 0,
+        merchant: 1,
+        seller: true,
+        sellerBalance: s.sellerBalance,
+        sellerType: s.sellerType,
+        sellerStatus: s.sellerStatus,
+        sellerParentId: s.sellerParentId,
+        sellerWallet: s.sellerWallet,
+        agencyCoins: s.agencyCoins,
+        isBanned: 0,
+        vipLevel: 0,
+        svipLevel: 0,
+        sendingLevel: 0,
+        receivingLevel: 0,
+        totalGoldSent: 0,
+        profileUrl: s.sellerProfile,
+      };
+      users.push(u);
+      byId.set(id, u);
+    } else {
+      u.seller = true;
+      u.merchant = 1;
+      u.sellerBalance = s.sellerBalance;
+      u.sellerType = s.sellerType;
+      u.sellerStatus = s.sellerStatus;
+      u.sellerParentId = s.sellerParentId;
+      u.sellerWallet = s.sellerWallet;
+      u.agencyCoins = s.agencyCoins;
+      if (!u.publicId || String(u.publicId) === String(u.id)) u.publicId = s.sellerUniqueId || u.publicId;
+      if (!u.name) u.name = s.sellerName;
+      if (!u.username) u.username = s.sellerName;
+      if (!u.email) u.email = s.sellerEmail;
+      if (!u.country) u.country = s.sellerCountry;
+      if (!u.profileUrl) u.profileUrl = s.sellerProfile;
+    }
+    if (s.sellerGold !== null && s.sellerGold !== undefined) u.goldCoins = Number(s.sellerGold) || 0;
+    if (s.sellerDiamonds !== null && s.sellerDiamonds !== undefined) u.diamondCoins = Number(s.sellerDiamonds) || 0;
+    u.effectiveBalance = Math.max(Number(u.goldCoins) || 0, Number(u.sellerBalance) || 0);
+  }
+
+  for (const u of users) {
+    if (u.seller === undefined) u.seller = false;
+    if (u.sellerBalance === undefined) u.sellerBalance = 0;
+    u.effectiveBalance = Math.max(Number(u.goldCoins) || 0, Number(u.sellerBalance) || 0);
+  }
+
+  users.sort((a, b) =>
+    (Number(b.effectiveBalance) || 0) - (Number(a.effectiveBalance) || 0) ||
+    (Number(b.goldCoins) || 0) - (Number(a.goldCoins) || 0) ||
+    String(a.name || '').localeCompare(String(b.name || ''))
+  );
+  return users;
+}
+
+async function loadGiftSenders({ limit = 0, force = false, concurrency = 16 } = {}) {
+  if (GIFT_SENDERS.loading) return;
+  if (!force && GIFT_SENDERS.base === TARGET && GIFT_SENDERS.users.length &&
+      Date.now() - GIFT_SENDERS.loadedAt < GIFT_CACHE_TTL) return;
+
+  const baseAtStart = TARGET;
+  GIFT_SENDERS.base = baseAtStart;
+  GIFT_SENDERS.loading = true;
+  GIFT_SENDERS.done = 0;
+  GIFT_SENDERS.errors = 0;
+  GIFT_SENDERS.startedAt = Date.now();
+  GIFT_SENDERS.lastError = '';
+
+  try {
+    let listRes = null;
+    let all = [];
+    for (const lim of [5000, 2000, 1000, 500]) {
+      listRes = await forward('/get_all_users.php?limit=' + lim, { auth: 'static', timeout: 60000 });
+      all = (listRes.body && listRes.body.users) || [];
+      if (Array.isArray(all) && all.length) break;
+    }
+    if (!Array.isArray(all) || !all.length) throw new Error('get_all_users returned no users (HTTP ' + (listRes && listRes.status) + ').');
+
+    const list = limit > 0 ? all.slice(0, limit) : all;
+    GIFT_SENDERS.total = list.length;
+    const detailed = [];
+    let cursor = 0;
+
+    const worker = async () => {
+      while (true) {
+        const i = cursor++;
+        if (i >= list.length) return;
+        const u = list[i];
+        try {
+          const r = await forward('/get_user_details.php?user_id=' + encodeURIComponent(u.id), { auth: 'none', timeout: 15000 });
+          const d = r.body && r.body.user;
+          if (d) {
+            detailed.push({
+              id: String(d.id || u.id),
+              publicId: String(d.unique_user_id || d.new_id || u.unique_user_id || u.id),
+              name: String(d.name || u.name || ''),
+              username: String(d.username || d.name || u.name || ''),
+              email: String(d.email || u.email || ''),
+              country: String(d.country || u.country || ''),
+              gender: String(d.gender || u.gender || ''),
+              goldCoins: Number(d.gold_coins) || 0,
+              diamondCoins: Number(d.diamond_coins) || 0,
+              availableCoins: Number(d.available_coins) || 0,
+              merchant: Number(d.merchant) || 0,
+              sellerType: String(d.seller_type || ''),
+              sellerStatus: String(d.seller_status || ''),
+              isBanned: Number(d.is_banned) || 0,
+              vipLevel: Number(d.vip_level) || 0,
+              svipLevel: Number(d.svip_level) || 0,
+              sendingLevel: Number(d.sending_level) || 0,
+              receivingLevel: Number(d.receiving_level) || 0,
+              totalGoldSent: Number(d.total_gold_sent) || 0,
+              profileUrl: String(d.profile_url || ''),
+            });
+          } else {
+            GIFT_SENDERS.errors++;
+          }
+        } catch (e) {
+          GIFT_SENDERS.errors++;
+        }
+        GIFT_SENDERS.done++;
+      }
+    };
+
+    const workers = Math.min(Math.max(1, concurrency), Math.max(1, list.length));
+    await Promise.all(Array.from({ length: workers }, worker));
+
+    let sellerMap = new Map();
+    try {
+      sellerMap = await loadGiftSellerList();
+    } catch (e) {
+      console.error('gift senders: seller wallet list failed:', e.message || String(e));
+    }
+    mergeSellerMap(detailed, sellerMap);
+
+    if (TARGET !== baseAtStart) {
+      GIFT_SENDERS.users = [];
+      GIFT_SENDERS.base = '';
+      GIFT_SENDERS.loadedAt = 0;
+      GIFT_SENDERS.lastError = 'Target changed during the load; reload the module.';
+      return;
+    }
+
+    GIFT_SENDERS.users = detailed;
+    GIFT_SENDERS.loadedAt = Date.now();
+    GIFT_SENDERS.total = detailed.length;
+    GIFT_SENDERS.done = detailed.length;
+    try {
+      writeFileSync(GIFT_CACHE_FILE, JSON.stringify({ base: baseAtStart, loadedAt: GIFT_SENDERS.loadedAt, users: detailed }) + '\n', { mode: 0o600 });
+    } catch {}
+    console.log('gift senders: loaded ' + detailed.length + ' users (' + sellerMap.size + ' seller wallets) for ' + baseAtStart + ', errors ' + GIFT_SENDERS.errors);
+  } catch (e) {
+    GIFT_SENDERS.lastError = e.message || String(e);
+    console.error('gift senders load failed:', GIFT_SENDERS.lastError);
+  } finally {
+    GIFT_SENDERS.loading = false;
+  }
+}
+
+async function enrichGiftSellers() {
+  if (GIFT_SENDERS.loading) return;
+  if (!GIFT_SENDERS.users.length || GIFT_SENDERS.base !== TARGET) {
+    loadGiftSenders({ force: true });
+    return;
+  }
+  GIFT_SENDERS.loading = true;
+  GIFT_SENDERS.lastError = '';
+  try {
+    const sellerMap = await loadGiftSellerList();
+    mergeSellerMap(GIFT_SENDERS.users, sellerMap);
+    GIFT_SENDERS.loadedAt = Date.now();
+    GIFT_SENDERS.total = GIFT_SENDERS.users.length;
+    GIFT_SENDERS.done = GIFT_SENDERS.users.length;
+    try {
+      writeFileSync(GIFT_CACHE_FILE, JSON.stringify({ base: GIFT_SENDERS.base, loadedAt: GIFT_SENDERS.loadedAt, users: GIFT_SENDERS.users }) + '\n', { mode: 0o600 });
+    } catch {}
+    console.log('gift senders: merged ' + sellerMap.size + ' seller wallets, total ' + GIFT_SENDERS.users.length);
+  } catch (e) {
+    GIFT_SENDERS.lastError = e.message || String(e);
+    console.error('gift senders: seller merge failed:', GIFT_SENDERS.lastError);
+  } finally {
+    GIFT_SENDERS.loading = false;
+  }
+}
+
+async function giftRoomLookup(roomId) {
+  const [roomUsers, rooms] = await Promise.all([
+    forward('/get_room_users.php?room_id=' + encodeURIComponent(roomId), { auth: 'none', timeout: 20000 }),
+    forward('/rooms.php', { auth: 'none', timeout: 20000 }),
+  ]);
+  const data = (roomUsers.body && roomUsers.body.data) || {};
+  const room = ((rooms.body && rooms.body.rooms) || []).find(r => String(r.id) === String(roomId)) || null;
+  return {
+    room,
+    roomInfo: data.room_info || null,
+    totalUsers: data.total_users ?? (data.users || []).length,
+    seated: data.seated_users || [],
+    audience: data.audience_users || [],
+    users: data.users || [],
+  };
+}
+
+// ---------- official ranking recon (read-only) ----------
+const RANKING_CACHE = { at: 0, key: '', data: null };
+
+async function rankingBoard({ page = 1, limit = 50, userId = '', eventKey = '', refresh = false } = {}) {
+  const key = [page, limit, userId, eventKey].join('|');
+  if (!refresh && RANKING_CACHE.data && RANKING_CACHE.key === key && Date.now() - RANKING_CACHE.at < 15000) {
+    return RANKING_CACHE.data;
+  }
+  const qs = new URLSearchParams({ action: 'board', page: String(page), limit: String(limit) });
+  if (userId) qs.set('user_id', userId);
+  if (eventKey) qs.set('event_key', eventKey);
+  const r = await forward('/official_ranking_api.php?' + qs.toString(), { auth: 'none', timeout: 45000 });
+  if (r.status !== 200 || !r.body || r.body.success !== true) {
+    throw new Error((r.body && (r.body.message || r.body.status)) || ('HTTP ' + r.status));
+  }
+  RANKING_CACHE.at = Date.now();
+  RANKING_CACHE.key = key;
+  RANKING_CACHE.data = r.body;
+  if (page === 1 && limit === 50) recordRankingSnapshot(r.body);
+  return r.body;
+}
+
+async function rankingTime(eventKey = '') {
+  const qs = new URLSearchParams({ action: 'time' });
+  if (eventKey) qs.set('event_key', eventKey);
+  const r = await forward('/official_ranking_api.php?' + qs.toString(), { auth: 'none', timeout: 20000 });
+  return r.body;
+}
+
+async function rankingAgency(userId) {
+  const r = await forward('/agency.php', {
+    method: 'POST',
+    form: { user_id: String(userId) },
+    auth: 'static',
+    timeout: 20000,
+  });
+  return r.body;
+}
+
+async function rankingMembers(agencyId) {
+  const r = await forward('/agency_manager.php', {
+    method: 'POST',
+    form: { action: 'get_members', agency_id: String(agencyId) },
+    auth: 'static',
+    timeout: 20000,
+  });
+  return r.body;
+}
+
+async function rankingCommission(agencyId, userId) {
+  const r = await forward('/agency_manager.php', {
+    method: 'POST',
+    form: {
+      action: 'preview_agent_commission',
+      agency_id: String(agencyId),
+      user_id: String(userId),
+    },
+    auth: 'static',
+    timeout: 20000,
+  });
+  return r.body;
+}
+
+// ---------- ranking snapshots + agency operations ----------
+const RANKING_HISTORY_FILE = join(__dirname, '.ranking-history.json');
+const AGENCY_OPS_LOG = join(__dirname, '.agency-ops.log');
+
+function recordRankingSnapshot(data) {
+  try {
+    let hist = [];
+    try { hist = JSON.parse(readFileSync(RANKING_HISTORY_FILE, 'utf8')); } catch {}
+    if (!Array.isArray(hist)) hist = [];
+    const last = hist[hist.length - 1];
+    if (last && Date.now() - Number(last.at || 0) < 55000) return;
+    const rows = (data.rankings || []).map(r => ({
+      id: String(r.official_user_id || ''),
+      name: String(r.official_name || ''),
+      rank: Number(r.rank) || 0,
+      eligible: Number(r.eligible_coins) || 0,
+      tx: Number(r.tx_count) || 0,
+      agencies: Number(r.agency_count) || 0,
+      qualified: !!r.qualified,
+      reward: !!r.reward_eligible,
+    }));
+    hist.push({
+      at: Date.now(),
+      eventKey: String((data.event && data.event.event_key) || ''),
+      rows,
+    });
+    if (hist.length > 500) hist = hist.slice(-500);
+    writeFileSync(RANKING_HISTORY_FILE, JSON.stringify(hist), { mode: 0o600 });
+  } catch {}
+}
+
+function readRankingHistory(userId, limit = 50) {
+  const id = String(userId || '').trim();
+  if (!id) return [];
+  try {
+    const hist = JSON.parse(readFileSync(RANKING_HISTORY_FILE, 'utf8'));
+    if (!Array.isArray(hist)) return [];
+    const points = [];
+    for (const snap of hist) {
+      const row = (snap.rows || []).find(r => String(r.id) === id);
+      if (!row) continue;
+      points.push({
+        at: snap.at,
+        eventKey: snap.eventKey || '',
+        rank: row.rank,
+        eligible: row.eligible,
+        tx: row.tx,
+        agencies: row.agencies,
+        qualified: row.qualified,
+        reward: row.reward,
+      });
+    }
+    return points.slice(-Math.max(1, Math.min(500, limit)));
+  } catch {
+    return [];
+  }
+}
+
+function agencyLog(action, id, target, name, status, body) {
+  try {
+    const line = [
+      new Date().toISOString(),
+      action,
+      id,
+      target,
+      name,
+      status,
+      JSON.stringify(body || {}).slice(0, 800),
+    ].join(' | ');
+    appendFileSync(AGENCY_OPS_LOG, line + '\n', { mode: 0o600 });
+  } catch {}
+}
+
+function parseAgencyLines(text, withOwner) {
+  return String(text || '')
+    .split(/\r?\n/)
+    .map(l => l.trim())
+    .filter(Boolean)
+    .slice(0, 100)
+    .map(line => {
+      const p = line.split('|').map(x => x.trim());
+      if (withOwner) return { id: p[0] || '', owner: p[1] || '' };
+      return { id: p[0] || '', name: p[1] || '', country: p[2] || '', logo_url: p[3] || '' };
+    });
+}
+
+async function bulkMoveAgencies({ agencies, targetUserId, dryRun, changeCreator, newCreator }) {
+  const target = String(targetUserId || '').trim();
+  if (!/^\d{3,}$/.test(target)) throw new Error('targetUserId must be the internal numeric user id');
+  const list = Array.isArray(agencies) ? agencies.slice(0, 100) : [];
+  if (!list.length) throw new Error('No agencies supplied');
+
+  const results = [];
+  for (const a of list) {
+    const id = String(a.id || '').trim();
+    const name = String(a.name || '').trim();
+    const country = String(a.country || '').trim();
+    const logo = String(a.logo_url || '').trim();
+    if (!id) {
+      results.push({ id, ok: false, error: 'agency id required' });
+      continue;
+    }
+    if (dryRun) {
+      results.push({ id, name, target, dryRun: true });
+      continue;
+    }
+
+    const form = {
+      action: 'update',
+      agency_id: id,
+      agency_name: name || ('Agency ' + id),
+      user_id: target,
+      country,
+      logo_url: logo,
+    };
+    if (changeCreator && newCreator) {
+      form.created_by_admin_id = String(newCreator);
+      form.admin_id = String(newCreator);
+    }
+
+    let r;
+    try {
+      r = await forward('/agency_manager.php', { method: 'POST', form, auth: 'static', timeout: 20000 });
+    } catch (e) {
+      results.push({ id, name, target, ok: false, error: e.message || String(e) });
+      agencyLog('move-error', id, target, name, 0, { error: e.message || String(e) });
+      continue;
+    }
+    const body = r.body || {};
+    results.push({
+      id,
+      name,
+      target,
+      status: r.status,
+      ok: !!(body.status === 'success'),
+      message: body.message || '',
+      body,
+    });
+    agencyLog('move', id, target, name, r.status, body);
+  }
+  return { dryRun: !!dryRun, targetUserId: target, results };
+}
+
+async function bulkCollectAgencies({ agencies, dryRun }) {
+  const list = Array.isArray(agencies) ? agencies.slice(0, 50) : [];
+  if (!list.length) throw new Error('No agencies supplied');
+
+  const results = [];
+  for (const a of list) {
+    const id = String(a.id || '').trim();
+    const owner = String(a.owner || '').trim();
+    if (!id || !owner) {
+      results.push({ id, owner, ok: false, error: 'agency id and owner user_id required' });
+      continue;
+    }
+    const action = dryRun ? 'preview_agent_commission' : 'collect_agent_commission';
+    let r;
+    try {
+      r = await forward('/agency_manager.php', {
+        method: 'POST',
+        form: { action, agency_id: id, user_id: owner },
+        auth: 'static',
+        timeout: 20000,
+      });
+    } catch (e) {
+      results.push({ id, owner, ok: false, error: e.message || String(e) });
+      agencyLog(dryRun ? 'preview-error' : 'collect-error', id, owner, '', 0, { error: e.message || String(e) });
+      continue;
+    }
+    const body = r.body || {};
+    results.push({
+      id,
+      owner,
+      dryRun: !!dryRun,
+      status: r.status,
+      ok: !!(body.status === 'success' || body.enabled),
+      body,
+    });
+    agencyLog(dryRun ? 'preview-collect' : 'collect', id, owner, '', r.status, body);
+  }
+  return { dryRun: !!dryRun, results };
 }
 
 // ---------- game provider wallet (Hiveplay / duolefast) ----------
@@ -524,6 +1110,22 @@ const server = http.createServer(async (req, res) => {
     return res.end('ok');
   }
 
+  // Browsers and Android home-screen shortcuts request these automatically.
+  // Answering with 204 keeps them out of the console as 404 noise.
+  if (route === '/favicon.ico' || route === '/apple-touch-icon.png' ||
+      route === '/apple-touch-icon-precomposed.png' || route === '/robots.txt') {
+    res.writeHead(204, { 'cache-control': 'public, max-age=86400' });
+    return res.end();
+  }
+
+  if (route === '/favicon.svg') {
+    const icon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">' +
+      '<rect width="64" height="64" rx="14" fill="#2b1d16"/>' +
+      '<path d="M32 9l6.6 15.2L54 25.8l-11.8 10.4L45.9 54 32 45.2 18.1 54l3.7-17.8L10 25.8l15.4-1.6z" fill="#f3c969"/></svg>';
+    res.writeHead(200, { 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=86400' });
+    return res.end(icon);
+  }
+
   if (route === '/login') {
     if (req.method === 'GET') {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
@@ -569,12 +1171,12 @@ const server = http.createServer(async (req, res) => {
 
   try {
     // ---------- static UI ----------
-    const STATIC_FILES = { '/': 'index.html', '/index.html': 'index.html', '/blocks': 'index.html', '/app.css': 'app.css', '/app.js': 'app.js', '/dx.js': 'dx.js', '/game.js': 'game.js', '/coinseller.js': 'coinseller.js', '/account.js': 'account.js', '/giftws.js': 'giftws.js', '/agency.js': 'agency.js', '/friends.js': 'friends.js', '/chat.js': 'chat.js', '/chat.css': 'chat.css', '/nav.js': 'nav.js', '/picker.js': 'picker.js', '/rooms.js': 'rooms.js', '/reorg.js': 'reorg.js', '/subtabs.js': 'subtabs.js', '/roomlive.js': 'roomlive.js', '/fans.js': 'fans.js', '/leaderboard.js': 'leaderboard.js', '/myfans.js': 'myfans.js', '/credleak.js': 'credleak.js', '/blocks.js': 'blocks.js' };
+    const STATIC_FILES = { '/': 'index.html', '/index.html': 'index.html', '/blocks': 'index.html', '/ranking': 'index.html', '/history': 'index.html', '/app.css': 'app.css', '/app.js': 'app.js', '/dx.js': 'dx.js', '/game.js': 'game.js', '/coinseller.js': 'coinseller.js', '/account.js': 'account.js', '/giftws.js': 'giftws.js', '/agency.js': 'agency.js', '/friends.js': 'friends.js', '/chat.js': 'chat.js', '/chat.css': 'chat.css', '/nav.js': 'nav.js', '/picker.js': 'picker.js', '/rooms.js': 'rooms.js', '/reorg.js': 'reorg.js', '/subtabs.js': 'subtabs.js', '/roomlive.js': 'roomlive.js', '/fans.js': 'fans.js', '/leaderboard.js': 'leaderboard.js', '/myfans.js': 'myfans.js', '/credleak.js': 'credleak.js', '/blocks.js': 'blocks.js', '/giftsenders.js': 'giftsenders.js', '/ranking.js': 'ranking.js', '/history.js': 'history.js' };
     if (STATIC_FILES[route]) {
       const ext = route.endsWith('.css') ? 'text/css; charset=utf-8' : (route.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8');
       const file = await readFile(join(__dirname, 'public', STATIC_FILES[route]), 'utf8');
-      res.writeHead(200, { 'content-type': ext });
-      return res.end(file);
+      res.writeHead(200, { 'content-type': ext, 'cache-control': 'no-store' });
+      return res.end(req.method === 'HEAD' ? undefined : file);
     }
 
     // ---------- data ----------
@@ -683,10 +1285,32 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (route === '/api/transaction-history') {
-      const id = url.searchParams.get('user_id');
-      const type = url.searchParams.get('type') || 'all';
-      const r = await forward(`/TransactionHistoryApi.php?user_id=${id}&type=${type}`, { auth: 'static' });
-      return send(r.status, r.body);
+      const id = String(url.searchParams.get('user_id') || '').trim();
+      const type = String(url.searchParams.get('type') || 'all').trim();
+      const safeType = ['all', 'sent', 'received'].includes(type) ? type : 'all';
+      const page = Math.max(1, Math.min(10000, Math.trunc(Number(url.searchParams.get('page')) || 1)));
+      const limit = Math.max(1, Math.min(100, Math.trunc(Number(url.searchParams.get('limit')) || 20)));
+      const offset = Math.max(0, Math.trunc(Number(url.searchParams.get('offset')) || ((page - 1) * limit)));
+      if (!id) return send(400, { status: 'error', message: 'user_id is required' });
+      try {
+        const r = await forward(
+          `/TransactionHistoryApi.php?user_id=${encodeURIComponent(id)}&type=${safeType}&limit=${limit}&offset=${offset}`,
+          { auth: 'static', timeout: 45000 }
+        );
+        let raw = r.raw || (typeof r.body === 'string' ? r.body : '');
+        const comment = raw.indexOf('<!--');
+        if (comment >= 0) raw = raw.slice(0, comment);
+        let parsed = null;
+        try { parsed = JSON.parse(raw.trim()); } catch {}
+        if (parsed) return send(200, parsed);
+        return send(r.status, {
+          status: 'error',
+          message: 'Transaction history parse failed',
+          raw: raw.slice(0, 1000),
+        });
+      } catch (e) {
+        return send(502, { status: 'error', message: e.message || String(e) });
+      }
     }
 
     if (route === '/api/transfer') {
@@ -697,9 +1321,209 @@ const server = http.createServer(async (req, res) => {
       return send(r.status, r.body);
     }
 
+    // ---------- gift senders: all users + gold balances (cached) ----------
+    if (route === '/api/gift/senders') {
+      const refresh = url.searchParams.get('refresh') === '1';
+      const sellersOnly = url.searchParams.get('sellers') === '1';
+      const limit = Math.max(0, Math.min(5000, Number(url.searchParams.get('limit')) || 0));
+      if (refresh) {
+        loadGiftSenders({ limit, force: true });
+      } else if (sellersOnly) {
+        enrichGiftSellers();
+      } else if ((!GIFT_SENDERS.users.length || GIFT_SENDERS.base !== TARGET) && !GIFT_SENDERS.loading) {
+        loadGiftSenders({ limit });
+      }
+      return send(200, giftSendersPayload());
+    }
+
+    if (route === '/api/gift/balance') {
+      const id = String(url.searchParams.get('user_id') || '').trim();
+      if (!id) return send(400, { ok: false, error: 'user_id is required' });
+      try {
+        const r = await forward('/User_Coins_Balance_API.php?user_id=' + encodeURIComponent(id), {
+          auth: 'static',
+          timeout: 15000,
+        });
+        const data = (r.body && r.body.data) || null;
+        return send(r.status, {
+          ok: r.status === 200 && !!data,
+          userId: id,
+          data,
+          message: (r.body && r.body.message) || '',
+        });
+      } catch (e) {
+        return send(502, { ok: false, error: e.message || String(e) });
+      }
+    }
+
+    if (route === '/api/gift/room') {
+      const roomId = String(url.searchParams.get('room_id') || '').trim();
+      if (!/^\d+$/.test(roomId)) return send(400, { ok: false, error: 'room_id is required' });
+      try {
+        return send(200, { ok: true, roomId, ...(await giftRoomLookup(roomId)) });
+      } catch (e) {
+        return send(502, { ok: false, error: e.message || String(e) });
+      }
+    }
+
+    // ---------- official ranking recon (read-only) ----------
+    if (route === '/api/ranking/board') {
+      const page = Math.max(1, Math.min(1000, Math.trunc(Number(url.searchParams.get('page')) || 1)));
+      const limit = Math.max(1, Math.min(50, Math.trunc(Number(url.searchParams.get('limit')) || 50)));
+      const userId = String(url.searchParams.get('user_id') || '').trim();
+      const eventKey = String(url.searchParams.get('event_key') || '').trim();
+      if (userId && !/^[A-Za-z0-9_-]{1,64}$/.test(userId)) return send(400, { ok: false, error: 'invalid user_id' });
+      if (eventKey && !/^[A-Za-z0-9_]{1,64}$/.test(eventKey)) return send(400, { ok: false, error: 'invalid event_key' });
+      try {
+        const data = await rankingBoard({ page, limit, userId, eventKey, refresh: url.searchParams.get('refresh') === '1' });
+        return send(200, { ok: true, data });
+      } catch (e) {
+        return send(502, { ok: false, error: e.message || String(e) });
+      }
+    }
+
+    if (route === '/api/ranking/time') {
+      const eventKey = String(url.searchParams.get('event_key') || '').trim();
+      if (eventKey && !/^[A-Za-z0-9_]{1,64}$/.test(eventKey)) return send(400, { ok: false, error: 'invalid event_key' });
+      try {
+        return send(200, { ok: true, data: await rankingTime(eventKey) });
+      } catch (e) {
+        return send(502, { ok: false, error: e.message || String(e) });
+      }
+    }
+
+    if (route === '/api/ranking/agency') {
+      const userId = String(url.searchParams.get('user_id') || '').trim();
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(userId)) return send(400, { ok: false, error: 'user_id is required' });
+      try {
+        return send(200, { ok: true, data: await rankingAgency(userId) });
+      } catch (e) {
+        return send(502, { ok: false, error: e.message || String(e) });
+      }
+    }
+
+    if (route === '/api/ranking/members') {
+      const agencyId = String(url.searchParams.get('agency_id') || '').trim();
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(agencyId)) return send(400, { ok: false, error: 'agency_id is required' });
+      try {
+        return send(200, { ok: true, data: await rankingMembers(agencyId) });
+      } catch (e) {
+        return send(502, { ok: false, error: e.message || String(e) });
+      }
+    }
+
+    if (route === '/api/ranking/commission') {
+      const agencyId = String(url.searchParams.get('agency_id') || '').trim();
+      const userId = String(url.searchParams.get('user_id') || '').trim();
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(agencyId) || !/^[A-Za-z0-9_-]{1,64}$/.test(userId)) {
+        return send(400, { ok: false, error: 'agency_id and user_id are required' });
+      }
+      try {
+        return send(200, { ok: true, data: await rankingCommission(agencyId, userId) });
+      } catch (e) {
+        return send(502, { ok: false, error: e.message || String(e) });
+      }
+    }
+
+    if (route === '/api/ranking/history') {
+      const userId = String(url.searchParams.get('user_id') || '').trim();
+      const limit = Math.max(1, Math.min(500, Math.trunc(Number(url.searchParams.get('limit')) || 50)));
+      if (!userId) return send(400, { ok: false, error: 'user_id is required' });
+      return send(200, { ok: true, points: readRankingHistory(userId, limit) });
+    }
+
+    if (route === '/api/transaction-history/all') {
+      const id = String(url.searchParams.get('user_id') || '').trim();
+      const type = String(url.searchParams.get('type') || 'all').trim();
+      const safeType = ['all', 'sent', 'received'].includes(type) ? type : 'all';
+      const limit = Math.max(1, Math.min(100, Math.trunc(Number(url.searchParams.get('limit')) || 100)));
+      const maxPages = Math.max(1, Math.min(500, Math.trunc(Number(url.searchParams.get('maxPages')) || 200)));
+      if (!id) return send(400, { status: 'error', message: 'user_id is required' });
+      try {
+        let offset = 0;
+        let pages = 0;
+        let total = 0;
+        const all = [];
+        while (pages < maxPages) {
+          const r = await forward(
+            `/TransactionHistoryApi.php?user_id=${encodeURIComponent(id)}&type=${safeType}&limit=${limit}&offset=${offset}`,
+            { auth: 'static', timeout: 45000 }
+          );
+          let raw = r.raw || (typeof r.body === 'string' ? r.body : '');
+          const comment = raw.indexOf('<!--');
+          if (comment >= 0) raw = raw.slice(0, comment);
+          let parsed = null;
+          try { parsed = JSON.parse(raw.trim()); } catch {}
+          if (!parsed || !parsed.data) break;
+          const data = parsed.data;
+          total = Number(data.total_transactions) || total;
+          const rows = Array.isArray(data.transactions) ? data.transactions : [];
+          all.push(...rows);
+          pages++;
+          if (!rows.length || (total > 0 && all.length >= total)) break;
+          offset += limit;
+        }
+        const sum = key => all.reduce((s, r) => s + (Number(r[key]) || 0), 0);
+        return send(200, {
+          status: 'success',
+          message: 'Transaction history loaded',
+          data: {
+            user_id: id,
+            type: safeType,
+            total_transactions: total || all.length,
+            loaded: all.length,
+            pages,
+            total_sent: sum('gold_coins_sent'),
+            total_received: sum('diamond_coins_received'),
+            transactions: all,
+          },
+        });
+      } catch (e) {
+        return send(502, { status: 'error', message: e.message || String(e) });
+      }
+    }
+
+    if (route === '/api/agency/bulk-move') {
+      if (req.method !== 'POST') return send(405, { ok: false, error: 'method not allowed' });
+      const b = await readBody(req);
+      const dryRun = !!b.dryRun;
+      if (!dryRun && b.confirm !== 'MOVE') {
+        return send(400, { ok: false, error: 'confirm: "MOVE" is required for a live bulk move' });
+      }
+      try {
+        const agencies = Array.isArray(b.agencies) ? b.agencies : parseAgencyLines(b.lines, false);
+        const result = await bulkMoveAgencies({
+          agencies,
+          targetUserId: b.targetUserId,
+          dryRun,
+          changeCreator: !!b.changeCreator,
+          newCreator: b.newCreator,
+        });
+        return send(200, { ok: true, ...result });
+      } catch (e) {
+        return send(400, { ok: false, error: e.message || String(e) });
+      }
+    }
+
+    if (route === '/api/agency/bulk-collect') {
+      if (req.method !== 'POST') return send(405, { ok: false, error: 'method not allowed' });
+      const b = await readBody(req);
+      const dryRun = !!b.dryRun;
+      if (!dryRun && b.confirm !== 'COLLECT') {
+        return send(400, { ok: false, error: 'confirm: "COLLECT" is required for a live commission collect' });
+      }
+      try {
+        const agencies = Array.isArray(b.agencies) ? b.agencies : parseAgencyLines(b.lines, true);
+        const result = await bulkCollectAgencies({ agencies, dryRun });
+        return send(200, { ok: true, ...result });
+      } catch (e) {
+        return send(400, { ok: false, error: e.message || String(e) });
+      }
+    }
+
     // ---------- gift / coin-send side ----------
     if (route === '/api/gifts') {
-      const r = await forward('/get_all_gifts.php?limit=106', { auth: 'static' });
+      const r = await forward('/get_all_gifts.php?limit=200', { auth: 'static' });
       return send(r.status, r.body);
     }
 
@@ -982,11 +1806,19 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'POST') {
         const b = await readBody(req);
         if (!setTarget(b.base)) return send(400, { error: 'invalid base' });
+        if (GIFT_SENDERS.base !== TARGET) {
+          GIFT_SENDERS.users = [];
+          GIFT_SENDERS.base = '';
+          GIFT_SENDERS.loadedAt = 0;
+          GIFT_SENDERS.total = 0;
+          GIFT_SENDERS.done = 0;
+        }
       }
       return send(200, { baseUrl: TARGET, domains: DOMAINS });
     }
 
-    return send(404, { error: 'not found' });
+    console.warn(`[404] ${req.method} ${route}${url.search || ''}`);
+    return send(404, { error: 'not found', path: route });
   } catch (e) {
     return send(500, { error: String(e) });
   }
@@ -1010,8 +1842,31 @@ function readBody(req) {
   });
 }
 
+function lanAddresses() {
+  const out = [];
+  const nets = networkInterfaces();
+  for (const name of Object.keys(nets)) {
+    for (const net of nets[name] || []) {
+      if (net.family === 'IPv4' && !net.internal) out.push(net.address);
+    }
+  }
+  return out;
+}
+
+server.on('error', (e) => {
+  if (e && e.code === 'EADDRINUSE') {
+    console.error(`Port ${PORT} is already in use. Stop the other process or run: PORT=31338 node server.mjs`);
+  } else {
+    console.error('Server error:', e);
+  }
+  process.exit(1);
+});
+
 server.listen(PORT, HOST, () => {
   console.log(`Big Star console listening on http://${HOST}:${PORT}`);
+  console.log(`open locally:  http://localhost:${PORT}`);
+  for (const ip of lanAddresses()) console.log(`open on phone: http://${ip}:${PORT}`);
+  console.log('Termux: keep this process running; connect the phone to the same Wi-Fi and use the "open on phone" URL.');
   console.log(`target: ${CONFIG.baseUrl}`);
   console.log(`auth user: ${AUTH_USER}${process.env.CONSOLE_PASS ? '' : ' (password from .console-password)'}`);
 });

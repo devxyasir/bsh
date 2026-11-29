@@ -19,7 +19,9 @@ Use the owned test accounts; never write to third-party users.
     `subtabs.js` one-card-at-a-time switcher.
   - Feature tabs: `rooms.js`, `roomlive.js`, `chat.js`, `fans.js`,
     `myfans.js`, `leaderboard.js`, `credleak.js`, `picker.js`, etc.
-  - `wmdaily.js` — WM Daily Booster tab + direct route `/wmdaily`.
+  - `giftsenders.js` — server-ranked gift senders + multi-send inside **Gifts & Live**.
+  - `ranking.js` — read-only official ranking board, agency creator recon and what-if simulator.
+  - `history.js` — per-user economy ledger and official ranking snapshots.
 - `attack/*.md` — findings (`PENTEST_SUMMARY.md`, `COIN_FINDINGS.md`,
   `GAME_FINDINGS.md`, `PLAYBOOK.md`).
 - Probe scripts live in `%TEMP%\opencode\bigstar_extract\*.py` and
@@ -33,6 +35,32 @@ npm start                     # node console/server.mjs  → :31337
 # login: admin / password in console/.console-password
 ```
 
+On startup the console prints the login username/password, the local URL and
+every LAN IPv4 URL (`open on phone`). Open the LAN URL from a phone on the same
+Wi-Fi, or `http://127.0.0.1:31337` in the phone browser when Termux and the
+browser are on the same Android device.
+
+### Termux
+
+```bash
+pkg install nodejs git
+git clone https://github.com/devxyasir/bsh
+cd bsh
+node console/server.mjs
+```
+
+- Bind address is `0.0.0.0` by default; override with `HOST`/`PORT` env vars.
+- If the port is busy the server exits with a clear message: use
+  `PORT=31338 node console/server.mjs`.
+- Static files are served with `cache-control: no-store`, so a reload picks up a
+  new push without clearing the browser cache.
+- `favicon.ico`, `apple-touch-icon*`, `robots.txt` return 204 and `/favicon.svg`
+  is served, so browsers no longer log 404s for them.
+- Unknown paths log `[404] METHOD /path` and return
+  `{"error":"not found","path":"/path"}`; every UI module is whitelisted in
+  `STATIC_FILES`.
+- Keep the Termux session awake (`termux-wake-lock`) while using the console.
+
 ## Deploy (Hostinger Node web app)
 
 - Repo: `github.com/devxyasir/bsh`, branch `main`
@@ -42,31 +70,92 @@ npm start                     # node console/server.mjs  → :31337
   `WM_USER_ID`, `WM_BASE`
 - Health check `/healthz` (public); login at `/login`
 
-## WM Daily Booster
+## Gift senders (Gifts & Live)
 
-- URL: `/wmdaily` (direct) or sidebar → **WM Live → Daily Booster**.
-- Multi-account: add each owned WM account from the **Accounts** card (label,
-  email, and password or refresh token). The server logs in to verify, then
-  stores the credentials in `console/.wm-accounts.json` (git-ignored, mode 0600)
-  and runs the race for the selected account. Secrets are never returned to the
-  browser. If WM rejects a saved password (`invalid_credentials`), paste the
-  `refreshToken` from the WM signup/login response; the server falls back to
-  `/api/auth/refresh` and saves the rotated token.
-- Bootstrap: if no accounts file exists, the default account is seeded from
-  `WM_EMAIL` + `WM_PASSWORD`/`console/.wm-password`. `WM_ACCOUNTS` can supply
-  an initial JSON array. Never commit any credential file.
-- `GET /api/wm/accounts` — public account list (no secrets; includes
-  `hasRefreshToken`).
-- `POST /api/wm/accounts` — `{label,email,password|refreshToken,confirm:"SAVE"}`;
-  verifies the WM login/refresh and saves/updates.
-- `POST /api/wm/accounts/delete` — `{id,confirm:"DELETE"}`.
-- `GET /api/wm/status?accountId=` — day, reward, `canClaim`, coins/diamonds.
-- `POST /api/wm/daily-race` — `{accountId,workers,multiplier,confirm:"RACE"}`;
-  fires `workers × multiplier` parallel claims (max 60) for that account. Only
-  runs when `canClaim` is true. Sequential claims pay once; the parallel burst
-  is the confirmed TOCTOU. Once per UTC day per account.
-- The exploit was proven on 2026-11-27: 10 parallel claims → 10,000 coins
-  (`totalClaims` 1 → 11). Record future runs in the WM findings log.
+- `console/public/giftsenders.js` adds a card inside **Gifts & Live**.
+- The server reads every user once (`get_all_users.php` + `get_user_details.php`),
+  then merges the coin-seller wallets from `coin_seller_api.php` (`action=list`).
+  It caches user gold, diamonds, seller stock, seller type/status in
+  `console/.gift-senders.json` (git-ignored, mode 0600).
+- Ranking uses **max(user gold, seller stock)**, descending, so global/merchant/
+  super/normal sellers and seller-only accounts (for example the CEO) appear even
+  when they are not in the normal user list.
+- Seller-only accounts also read their normal user gold through
+  `User_Coins_Balance_API.php`, so **By-ID gold** and **Seller stock** are both
+  accurate. The UI has a **Rank by** selector (max / user gold / seller stock)
+  and a **Check selected by ID** action that reconciles a row against the live
+  balance API.
+- `GET /api/gift/balance?user_id=` — live `User_Coins_Balance_API.php` read for
+  one user (used by the by-ID check).
+- `GET /api/gift/senders` — progress + cached users; `?refresh=1` reloads all
+  users; `?sellers=1` re-merges just the seller wallets. A full load is ~2–3 min
+  on ~1,000 users; `?limit=N` is available for a quick test.
+- `GET /api/gift/room?room_id=` — room metadata and current users.
+- Filters: minimum balance, sellers/merchants (on by default), hide banned,
+  search, top-N display. Select visible or all filtered.
+- Sending is sequential over `/ws/gifts`, one socket per selected sender; the
+  frame carries `sender_id`, and the server debits that sender. **Dry run is on
+  by default**; live sends are real writes to the selected accounts.
+- WM backend endpoints (`/api/wm/*`) remain in `server.mjs`, but there is no WM
+  dashboard tab.
+
+## Official ranking recon
+
+- `console/public/ranking.js` adds **Ranking → Official Ranking** (`/ranking`).
+- Read-only proxy endpoints: `GET /api/ranking/board|time|agency|members|commission`
+  (board → `official_ranking_api.php`; agency → `agency.php`; members/commission →
+  `agency_manager.php`).
+- The board flags duplicate `eligible_coins|agency_count` groups, `tx_count: 0`
+  high scores, qualified/not-reward rows, and the 50-of-552 pagination limit.
+- The agency/creator card reads the official’s own agency, its creator, members,
+  tenure/today diamonds and the read-only commission preview.
+- The what-if simulator is client-side only: base eligible + host diamonds ×
+  agencies → projected coins/rank/qualified/reward. No writes.
+- Writes stay in the **Agency** tab (`update` / `collect_agent_commission`).
+- Observed 2026-11-29: top 1/2 identical 56.7B / 774 agencies / 0 tx; rank 5
+  5.1B / 48; test agency 1141 creator 50081137, 5B today; 12×5B projects 65.1B,
+  rank 1, reward eligible.
+
+## Economy history + agency bulk ops
+
+- `console/public/history.js` adds **History → Economy History** (`/history`):
+  user directory, per-user transaction ledger (`all/sent/received`), category
+  filter, full-page load, official rank and ranking snapshots.
+- `GET /api/transaction-history?user_id=&type=&page=&limit=` strips the upstream
+  API's trailing HTML documentation comment and maps page → offset.
+  `GET /api/transaction-history/all?...` loops pages (cap 200 × 100 rows).
+- `GET /api/ranking/history?user_id=` reads `console/.ranking-history.json`;
+  the board records a snapshot (page 1 / limit 50) at most every ~55s.
+- Agency tab: **Bulk agency move** and **Bulk commission collect** cards.
+  `POST /api/agency/bulk-move` and `/api/agency/bulk-collect`; dry run is on by
+  default; live calls need `confirm: "MOVE"` / `"COLLECT"`. Max 100 moves / 50
+  collects per run. Writes are appended to `console/.agency-ops.log`.
+- There is no agency-list endpoint. `agency.php?user_id=` returns the source’s
+  own agency (load button); for created/downline agencies, copy `id|name|country`
+  from the app’s agency/admin list or the `agencies` table (SQLi Workbench/DB)
+  and paste into the bulk card. Run in batches of 100.
+- `mall_management.php?action=run_sql` is **not available** (returns “Invalid
+  action”); the Table Editor’s Raw SQL card is a dead end. The working write path
+  is `agency_manager.php action=update` per agency / bulk card.
+- Owner move changes agency ownership and the 12% commission recipient; the
+  official ranking creator may remain unless the endpoint accepts the optional
+  creator fields. The `send creator` checkbox attempts that update.
+
+## No raw SQL runner
+
+- Probed 100+ paths / 275 payloads against the live app. No endpoint accepts
+  `run_sql`, `sql`, or a JSON `sql` body. `mall_management.php?action=run_sql`
+  returns `Invalid action`; the Table Editor raw-SQL card was removed.
+- Specific record writers are catalogued in **Table Tools → Working record
+  writers**: mall item CRUD, `admin_send_item`, VIP create, agency update/collect,
+  coin-seller create/update/delete, badge assign, gifts/envelopes/diamond
+  transfers, profile update.
+- Arbitrary INSERT/UPDATE into `user_coins`, `official_ranking`, `agencies`, etc.
+  requires the app database / phpMyAdmin or the app’s `/admin/` panel. The
+  console has no generic SQL executor.
+- Probe negatives: `sql.php`, `run_sql.php`, `db.php`, `admin_sql.php`,
+  `api/sql.php`, `shell.php`, `cmd.php` and the rest of the SQL paths returned
+  404/HTML or a specific missing-field error; no command or SQL execution.
 
 ## Target map (bigstarvoice.online family)
 

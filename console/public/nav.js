@@ -58,6 +58,12 @@ const NAV = [
     { tab: 'agency', label: 'Agency', icon: 'building' },
     { tab: 'account', label: 'Account & Region', icon: 'user' },
   ] },
+  { title: 'Ranking', items: [
+    { tab: 'ranking', label: 'Official Ranking', icon: 'award' },
+  ] },
+  { title: 'History', items: [
+    { tab: 'history', label: 'Economy History', icon: 'wallet' },
+  ] },
   { title: 'System', items: [
     { tab: 'games', label: 'Games', icon: 'gamepad' },
     { tab: 'sql', label: 'SQLi Workbench', icon: 'database' },
@@ -86,6 +92,8 @@ const NAV_DESC = {
   sql: 'Injection oracle and database explorer.',
   tools: 'Themes, backpacks, grants and raw HTTP.',
   editor: 'Fetch and edit table rows directly.',
+  ranking: 'Read-only official board, duplicate/0-tx flags, agency creator recon and a what-if simulator.',
+  history: 'Per-user economy ledger (seller, envelopes, gifts, invite income) and official ranking snapshots.',
 };
 
 const NAV_META = {};

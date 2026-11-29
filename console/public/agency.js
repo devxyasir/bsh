@@ -79,6 +79,43 @@ function agView() {
       </div>
 
       <div class="card">
+        <h3><span class="card-title-left">Bulk agency move</span> <span class="chip err">no staff check</span></h3>
+        <p class="desc">Move ownership of one or many agencies to a target user. Paste one agency per line:
+        <code>id|name|country|logo_url</code>. Dry run is on by default. The owner change moves the 12% agency
+        commission/ownership; the official ranking creator may remain. Send the optional creator fields only if
+        you want to test whether the endpoint accepts them.</p>
+        <div class="row">
+          <div><label>Source user_id (load own agency)</label><input id="bulk_source" value="60080090"></div>
+          <div><label>Target owner user_id</label><input id="bulk_target" value="60080090"></div>
+          <div><label>New creator (optional)</label><input id="bulk_creator_id" placeholder="created_by_admin_id"></div>
+        </div>
+        <textarea id="bulk_lines" rows="5" placeholder="1141|Lafanga|Pakistan|https://..."></textarea>
+        <div class="inline" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <button class="secondary" onclick="agBulkLoadSource()">Load source agency</button>
+          <label style="display:inline-flex;gap:6px;align-items:center;margin:0;font-size:12px;"><input type="checkbox" id="bulk_dry" checked style="width:auto;margin:0;"> dry run</label>
+          <label style="display:inline-flex;gap:6px;align-items:center;margin:0;font-size:12px;"><input type="checkbox" id="bulk_change_creator" style="width:auto;margin:0;"> send creator</label>
+          <button class="danger" onclick="agBulkMove()">Move agencies</button>
+        </div>
+        <p class="desc small">All agencies for a source: run in the SQLi Workbench:
+        <code>SELECT id, agency_name, country FROM agencies WHERE user_id=&lt;source&gt; OR created_by_admin_id=&lt;source&gt;;</code>
+        then paste <code>id|name|country</code> lines here.</p>
+        ${outH('bulk_move')}
+      </div>
+
+      <div class="card">
+        <h3><span class="card-title-left">Bulk commission collect</span> <span class="chip err">NO AUTH · MINTS</span></h3>
+        <p class="desc">Paste <code>agency_id|owner_user_id</code> per line. Dry run previews; live collect credits the
+        owner’s diamonds. Use after moving the agency owner if the target should receive the commission.</p>
+        <textarea id="bulk_collect_lines" rows="5" placeholder="1141|60080090"></textarea>
+        <div class="inline" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <label style="display:inline-flex;gap:6px;align-items:center;margin:0;font-size:12px;"><input type="checkbox" id="bulk_collect_dry" checked style="width:auto;margin:0;"> dry run</label>
+          <button class="secondary" onclick="agBulkCollect(true)">Preview all</button>
+          <button class="danger" onclick="agBulkCollect(false)">Collect all</button>
+        </div>
+        ${outH('bulk_collect')}
+      </div>
+
+      <div class="card">
         <h3><span class="card-title-left">Try delete / remove member</span> <span class="chip warn">staff gate</span></h3>
         <p class="desc">Both are expected to answer <b>403 Staff role required</b> — this is the proof that removal
         cannot be done without staff. That is also why an owner cannot leave their own agency.</p>
@@ -298,6 +335,114 @@ async function agLeakUsers() {
   const r = await agCall('agency_manager.php', 'action=get_all_users&agency_id=' + encodeURIComponent(id));
   const total = r.body && r.body.data ? r.body.data.total_users : null;
   agOut('ag_leak', r, total !== null ? total + ' users returned' : '');
+}
+
+/* ---------- bulk agency operations ---------- */
+
+function agBulkRender(outId, d, kind) {
+  const el = document.getElementById(outId);
+  if (!el) return;
+  const rows = d.results || [];
+  const ok = rows.filter(r => r.dryRun || r.ok).length;
+  const head = kind === 'move' ? 'Agency → target' : 'Agency / owner';
+  el.innerHTML =
+    '<div class="status ' + (d.ok === false ? 'err' : 'ok') + '"><span class="dot"></span>' +
+      (d.dryRun ? 'DRY RUN' : 'LIVE') + ' · ' + rows.length + ' item(s) · ' + ok + ' successful</div>' +
+    (d.error ? '<div class="desc" style="color:var(--err)">' + esc(d.error) + '</div>' : '') +
+    '<div class="table-container" style="max-height:320px;margin-top:8px"><table class="table"><thead><tr>' +
+      '<th>#</th><th>' + esc(head) + '</th><th>Status</th><th>Result</th></tr></thead><tbody>' +
+      rows.map((r, i) => {
+        const body = r.body || {};
+        const data = body.data || {};
+        let detail = '';
+        if (r.error) detail = r.error;
+        else if (r.dryRun) {
+          detail = (data.host_diamonds !== undefined || data.diamonds_credited !== undefined)
+            ? 'preview · host ' + data.host_diamonds + ' · credited ' + data.diamonds_credited
+            : 'no request sent';
+        } else {
+          detail = body.message || '';
+          if (data.diamonds_credited !== undefined) detail += ' · credited ' + data.diamonds_credited;
+          if (data.created_by_admin_id !== undefined) detail += ' · creator ' + data.created_by_admin_id;
+          if (data.user_id !== undefined) detail += ' · owner ' + data.user_id;
+        }
+        return '<tr><td>' + (i + 1) + '</td><td><b>' + esc(String(r.id || '')) + '</b>' +
+          (kind === 'move' ? ' → ' + esc(String(r.target || '')) : ' / ' + esc(String(r.owner || ''))) +
+          '</td><td>' + esc(r.dryRun ? 'dry' : (r.ok ? 'ok' : 'fail')) + '</td>' +
+          '<td class="desc small">' + esc(String(detail).slice(0, 300)) + '</td></tr>';
+      }).join('') +
+    '</tbody></table></div>';
+}
+
+async function agBulkLoadSource() {
+  const uid = (document.getElementById('bulk_source') || {}).value || '';
+  if (!uid) { showToast('Enter the source user_id'); return; }
+  const r = await agCall('agency.php', 'user_id=' + encodeURIComponent(uid));
+  const a = r.body && r.body.agency;
+  if (!a) {
+    showToast('No agency found for ' + uid);
+    return;
+  }
+  const line = [a.id, a.agency_name, a.country, a.logo_url]
+    .map(v => String(v == null ? '' : v).replace(/\|/g, ' '))
+    .join('|');
+  const ta = document.getElementById('bulk_lines');
+  if (ta) ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + line;
+  showToast('Loaded agency ' + a.id);
+}
+
+async function agBulkMove() {
+  const target = (document.getElementById('bulk_target') || {}).value || '';
+  if (!/^\d{3,}$/.test(target)) { showToast('Target owner must be a numeric user_id'); return; }
+  const lines = (document.getElementById('bulk_lines') || {}).value || '';
+  const agencies = lines.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(line => {
+    const p = line.split('|').map(x => x.trim());
+    return { id: p[0] || '', name: p[1] || '', country: p[2] || '', logo_url: p[3] || '' };
+  }).filter(a => a.id);
+  if (!agencies.length) { showToast('Paste at least one agency id|name'); return; }
+
+  const dry = !!(document.getElementById('bulk_dry') || {}).checked;
+  const changeCreator = !!(document.getElementById('bulk_change_creator') || {}).checked;
+  const newCreator = (document.getElementById('bulk_creator_id') || {}).value || '';
+  if (!dry && !confirm('LIVE move ' + agencies.length + ' agency(s) to owner ' + target + '?\n\nThis changes agency ownership and can move the 12% commission. Continue?')) return;
+
+  try {
+    const r = await fetch('/api/agency/bulk-move', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ agencies, targetUserId: target, dryRun: dry, confirm: dry ? '' : 'MOVE', changeCreator, newCreator }),
+    });
+    const d = await r.json();
+    agBulkRender('out_bulk_move', d, 'move');
+    showToast(dry ? 'Dry run complete' : 'Bulk move complete');
+  } catch (e) {
+    agBulkRender('out_bulk_move', { ok: false, error: String(e), results: [] }, 'move');
+  }
+}
+
+async function agBulkCollect(preview) {
+  const lines = (document.getElementById('bulk_collect_lines') || {}).value || '';
+  const agencies = lines.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(line => {
+    const p = line.split('|').map(x => x.trim());
+    return { id: p[0] || '', owner: p[1] || '' };
+  }).filter(a => a.id && a.owner);
+  if (!agencies.length) { showToast('Paste at least one agency_id|owner_user_id'); return; }
+
+  const dry = !!preview || !!(document.getElementById('bulk_collect_dry') || {}).checked;
+  if (!dry && !confirm('LIVE collect commission for ' + agencies.length + ' agency(s)?\n\nThis mints diamonds to the owners and cannot be undone from here. Continue?')) return;
+
+  try {
+    const r = await fetch('/api/agency/bulk-collect', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ agencies, dryRun: dry, confirm: dry ? '' : 'COLLECT' }),
+    });
+    const d = await r.json();
+    agBulkRender('out_bulk_collect', d, 'collect');
+    showToast(dry ? 'Preview complete' : 'Collect complete');
+  } catch (e) {
+    agBulkRender('out_bulk_collect', { ok: false, error: String(e), results: [] }, 'collect');
+  }
 }
 
 (function () {

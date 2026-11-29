@@ -1275,6 +1275,7 @@ function viewGifts() {
       <button onclick="showGifts(true)">↻ Refresh Gift Store</button>
       <span class="desc small">Coin types, categories, and gift art.</span>
     </div>
+    <div id="gift_senders_module"></div>
     ${outH('gifts')}
   </div>`;
 }
@@ -1653,8 +1654,10 @@ function viewEditor() {
   const f = (id, label, v, ph) => `<div><label>${label}</label><input id="${id}" value="${v||''}" placeholder="${ph||''}"></div>`;
   return `
   <div class="view" id="view_editor">
-    <h2>Table Editor — fetch any table, edit rows directly</h2>
-    <p class="sub">Fetch a table by name, then run raw UPDATE statements through the proxy.</p>
+    <h2>Table Tools — fetch records, mall item CRUD</h2>
+    <p class="sub">Fetch table records/columns via the boolean oracle and add/update/delete mall items.
+    Raw SQL is <b>not available</b> on this deployment; <code>mall_management.php?action=run_sql</code> returns “Invalid action”.
+    Use the specific write endpoints (mall item, VIP, agency, item grant, etc.) or database/admin access for arbitrary rows.</p>
     <div class="cards">
       <div class="card">
         <h3><span class="card-title-left">Mall Item CRUD (no auth)</span><span class="chip err">WRITE</span></h3>
@@ -1682,25 +1685,28 @@ function viewEditor() {
         ${outH('editor_fetch')}
       </div>
       <div class="card">
-        <h3><span class="card-title-left"> Raw SQL Update</span><span class="chip accent">sql.update</span></h3>
-        <p class="desc">Run UPDATE/INSERT/DELETE against any table via the mall_management proxy. Example: <code>UPDATE users SET name='Test' WHERE unique_user_id=70036713</code></p>
-        <label>SQL statement (must start with UPDATE/INSERT/DELETE)</label>
-        <textarea id="ed_sql" rows="3">UPDATE users SET name='Updated via console' WHERE unique_user_id=70036713</textarea>
-        <button onclick="runEditorSql()" class="danger">Run update</button>
-        ${outH('editor_sql')}
+        <h3><span class="card-title-left">Working record writers</span><span class="chip info">specific APIs</span></h3>
+        <p class="desc">Raw SQL is unavailable. These specific endpoints add/update records and are already wired into the tabs:</p>
+        <div class="table-container" style="max-height:380px">
+          <table class="table">
+            <thead><tr><th>Record</th><th>Endpoint / action</th><th>Use</th></tr></thead>
+            <tbody>
+              <tr><td>Mall item</td><td><code>mall_management.php create_item / update_item / delete_item</code></td><td>Mall → Mall Item CRUD</td></tr>
+              <tr><td>User item grant</td><td><code>admin_send_item.php {user_id,item_id,days}</code></td><td>Economy → Grant Mall Item</td></tr>
+              <tr><td>VIP item</td><td><code>vip_management.php create_vip</code> (admin_id 1/2/3)</td><td>Games → VIP / SVIP</td></tr>
+              <tr><td>Agency owner/name</td><td><code>agency_manager.php update</code></td><td>Agency → Update / Bulk agency move</td></tr>
+              <tr><td>Commission credit</td><td><code>agency_manager.php collect_agent_commission</code></td><td>Agency → Collect / Bulk collect</td></tr>
+              <tr><td>Coin seller</td><td><code>coin_seller_api.php create / update / delete</code></td><td>Coinseller</td></tr>
+              <tr><td>User badge</td><td><code>badge_api.php assign / unassign</code></td><td>Badges &amp; VIP</td></tr>
+              <tr><td>Gift / envelope / diamonds</td><td><code>send_gift.php</code>, <code>private_red_envelope.php</code>, <code>transfer_diamonds_user_to_user.php</code></td><td>Gifts &amp; Live / Economy</td></tr>
+              <tr><td>Profile</td><td><code>update_profile.php</code></td><td>Account &amp; Region</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="desc small">For arbitrary INSERT/UPDATE into tables such as <code>user_coins</code>, <code>official_ranking</code> or <code>agencies</code>, use the app database / phpMyAdmin or the app’s <code>/admin/</code> panel. The console has no generic SQL executor.</p>
       </div>
     </div>
   </div>`;
-}
-
-async function runEditorSql() {
-  const sql = get('ed_sql').trim();
-  if (!/^(UPDATE|INSERT|DELETE|REPLACE)/i.test(sql)){
-    document.getElementById('out_editor_sql').innerHTML = `<div class="status err">Only UPDATE/INSERT/DELETE/REPLACE allowed.</div>`;
-    return;
-  }
-  const r = await req('POST', 'mall_management.php', { auth: 'none', body: { action: 'run_sql', sql } });
-  showOut('out_editor_sql', r);
 }
 
 async function mallItemAction(action) {

@@ -4,3 +4,6 @@ console/.console-password
 console/.console-secret
 console/.wm-password
 console/.wm-accounts.json
+console/.gift-senders.json
+console/.ranking-history.json
+console/.agency-ops.log
