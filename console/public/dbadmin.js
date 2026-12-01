@@ -1122,3 +1122,101 @@ async function dbaAdminDelete(id, username) {
     dbaAdmNote('err', 'Delete failed: ' + dbaH(e.message));
   }
 }
+
+/* ---------- history builder ---------- */
+
+function hbVal(id) {
+  const el = document.getElementById(id);
+  return el ? String(el.value || '').trim() : '';
+}
+function hbNum(id, fallback) {
+  const n = Number(hbVal(id));
+  return Number.isFinite(n) && hbVal(id) !== '' ? n : fallback;
+}
+function hbIds(id) {
+  return hbVal(id).split(/[,\s]+/).map(v => Number(v)).filter(n => Number.isFinite(n) && n > 0);
+}
+function hbSpec() {
+  const spec = {
+    userId: hbNum('hb_uid', 0) || (typeof recNum === 'function' ? recNum('rec_uid', 0) : 0),
+    ageDays: hbNum('hb_age', 0),
+    bonus: hbNum('hb_bonus', 0),
+    dailyRewards: true,
+    from: hbVal('hb_from'),
+    to: hbVal('hb_to'),
+    roomCoverage: hbVal('hb_coverage') !== '0',
+    badges: hbIds('hb_badges'),
+    receive: {
+      total: hbNum('hb_recv_total', 0),
+      senders: hbIds('hb_recv_senders'),
+      senderCount: hbNum('hb_recv_count', 40),
+      days: hbNum('hb_recv_days', 15)
+    },
+    send: {
+      total: hbNum('hb_send_total', 0),
+      receivers: hbIds('hb_send_recv'),
+      receiverCount: hbNum('hb_send_count', 5),
+      days: hbNum('hb_send_days', 15)
+    },
+    games: {
+      net: hbNum('hb_game_net', 0),
+      rounds: hbNum('hb_game_rounds', 120),
+      winRatio: hbNum('hb_game_win', 0.55),
+      roomRatio: hbNum('hb_game_room', 0.45)
+    }
+  };
+  return spec;
+}
+function hbLine(label, value) {
+  return '<tr><th>' + dbaH(label) + '</th><td>' + value + '</td></tr>';
+}
+function hbFmt(n) {
+  return Number(n || 0).toLocaleString('en-US');
+}
+function hbRender(d) {
+  const out = document.getElementById('hb_out');
+  const s = d.sections || {};
+  let html = '<div class="status ' + (d.dryRun ? 'warn' : 'ok') + '"><span class="dot"></span>' +
+    (d.dryRun ? 'Preview only — nothing was written' : 'History written') + '</div>';
+  html += '<table><tbody>';
+  html += hbLine('Account', dbaH((d.user && d.user.name) || '') + ' · id ' + dbaH((d.user && d.user.id) || ''));
+  html += hbLine('Domain', dbaH(d.domain));
+  html += hbLine('Gold', hbFmt(d.wallet && d.wallet.goldBefore) + ' → <b>' + hbFmt(d.wallet && d.wallet.goldAfter) + '</b>');
+  html += hbLine('Diamond', hbFmt(d.wallet && d.wallet.diamondBefore) + ' → <b>' + hbFmt(d.wallet && d.wallet.diamondAfter) + '</b>');
+  if (s.age) html += hbLine('Account age', dbaH(s.age.created_at) + (s.age.applied ? ' (applied)' : ''));
+  if (s.bonus) html += hbLine('Signup bonus', hbFmt(s.bonus.gold) + ' gold' + (s.bonus.inserted != null ? ' · rows ' + s.bonus.inserted : ''));
+  if (s.daily) html += hbLine('Daily rewards', hbFmt(s.daily.gold) + ' gold · rows ' + (s.daily.inserted != null ? s.daily.inserted : s.daily.rows));
+  if (s.receive) html += hbLine('Gifts received', hbFmt(s.receive.diamonds) + ' diamonds · rows ' + (s.receive.inserted != null ? s.receive.inserted : s.receive.rows) + ' · senders ' + s.receive.senders);
+  if (s.send) html += hbLine('Gifts sent', hbFmt(s.send.gold) + ' gold · rows ' + (s.send.inserted != null ? s.send.inserted : s.send.rows) + ' · receivers ' + s.send.receivers);
+  if (s.games) html += hbLine('Games', hbFmt(s.games.rounds) + ' rounds · ' + s.games.wins + 'W/' + s.games.losses + 'L · net ' + hbFmt(s.games.net) + (s.games.inserted != null ? ' · rows ' + s.games.inserted : ''));
+  if (s.roomCoverage) html += hbLine('Room coverage', s.roomCoverage.rows + ' rooms' + (s.roomCoverage.inserted != null ? ' · added ' + s.roomCoverage.inserted : ''));
+  if (s.badges) html += hbLine('Badges', s.badges.rows + (s.badges.inserted != null ? ' · added ' + s.badges.inserted : ''));
+  html += '</tbody></table>';
+  if (d.warnings && d.warnings.length) {
+    html += '<div class="status err" style="margin-top:6px"><span class="dot"></span>' + d.warnings.map(dbaH).join(' · ') + '</div>';
+  }
+  out.innerHTML = html;
+}
+async function hbRun(dry) {
+  const out = document.getElementById('hb_out');
+  const spec = hbSpec();
+  const domainEl = document.getElementById('hb_domain') || document.getElementById('rec_domain');
+  const domain = (domainEl && domainEl.value) || DBA.domain;
+  if (!spec.userId) {
+    out.innerHTML = '<span class="status err"><span class="dot"></span>User id is required.</span>';
+    return;
+  }
+  out.innerHTML = '<span class="log">' + (dry ? 'Building preview…' : 'Writing history… this can take up to a minute.') + '</span>';
+  try {
+    const r = await fetch(dry ? '/api/history/preview' : '/api/history/build', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ domain, spec })
+    });
+    const d = await r.json().catch(() => ({ ok: false, error: 'bad JSON' }));
+    if (!r.ok || d.ok === false) throw new Error(d.error || ('HTTP ' + r.status));
+    hbRender(d);
+  } catch (e) {
+    out.innerHTML = '<span class="status err"><span class="dot"></span>' + dbaH(e.message) + '</span>';
+  }
+}

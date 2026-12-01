@@ -64,6 +64,9 @@ const NAV = [
   { title: 'History', items: [
     { tab: 'history', label: 'Economy History', icon: 'wallet' },
   ] },
+  { title: 'Records', items: [
+    { tab: 'record', label: 'Update Record', icon: 'coins' },
+  ] },
   { title: 'System', items: [
     { tab: 'games', label: 'Games', icon: 'gamepad' },
     { tab: 'sql', label: 'SQLi Workbench', icon: 'database' },
@@ -96,6 +99,7 @@ const NAV_DESC = {
   dbadmin: 'Direct DB Admin for Big Star, Fairy Star and King Star: users, coins, levels, VIP/SVIP, mastermind, roles, badges and every table.',
   ranking: 'Read-only official board, duplicate/0-tx flags, agency creator recon and a what-if simulator.',
   history: 'Per-user economy ledger (seller, envelopes, gifts, invite income) and official ranking snapshots.',
+  record: 'Guided ledger writers: diamonds in, coins in, gift send, account start and the full history builder.',
 };
 
 const NAV_META = {};

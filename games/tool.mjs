@@ -60,106 +60,13 @@ const PORT = Number(process.env.PORT || 8791);
 const HOST = process.env.HOST || '127.0.0.1';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
-const GAMES_RAW = [
-  // 31 Authentic LeaderCC Games (IDs 101–131) — relative paths resolve to selected server domain
-  ["101", "Bejeweled", "/assets/games/leadercc/1.png", "leadercc"],
-  ["102", "Monkey Wheel", "/assets/games/leadercc/2.png", "leadercc"],
-  ["103", "Piramid Cleopatra", "/assets/games/leadercc/3.png", "leadercc"],
-  ["104", "Roulette", "/assets/games/leadercc/4.png", "leadercc"],
-  ["105", "RedHotChill", "/assets/games/leadercc/5.png", "leadercc"],
-  ["106", "Speed Racing", "/assets/games/leadercc/6.png", "leadercc"],
-  ["107", "RacingCar", "/assets/games/leadercc/7.png", "leadercc"],
-  ["108", "RedLion", "/assets/games/leadercc/8.png", "leadercc"],
-  ["109", "Mr Rich", "/assets/games/leadercc/9.png", "leadercc"],
-  ["110", "Fruit 77 Fiesta", "/assets/games/leadercc/10.png", "leadercc"],
-  ["111", "GreedyStar", "/assets/games/leadercc/11.png", "leadercc"],
-  ["112", "GatesOfOlympus", "/assets/games/leadercc/12.png", "leadercc"],
-  ["113", "3 Wise Kingdoms 2", "/assets/games/leadercc/13.png", "leadercc"],
-  ["114", "Arabic Restaurant", "/assets/games/leadercc/14.png", "leadercc"],
-  ["115", "Gold Nugget Rush", "/assets/games/leadercc/15.png", "leadercc"],
-  ["116", "Greedy Lion", "/assets/games/leadercc/16.png", "leadercc"],
-  ["117", "GREEDY BOX", "/assets/games/leadercc/17.png", "leadercc"],
-  ["118", "Food Adventure", "/assets/games/leadercc/18.png", "leadercc"],
-  ["119", "Fruit Party", "/assets/games/leadercc/19.png", "leadercc"],
-  ["120", "Lucky 77 2.0", "/assets/games/leadercc/120.png", "leadercc"],
-  ["121", "Ferris Wheel of Fortune", "/assets/games/leadercc/121.png", "leadercc"],
-  ["122", "Indian Teen Patti", "/assets/games/leadercc/122.png", "leadercc"],
-  ["123", "Pizza Ferris Wheel", "/assets/games/leadercc/123.png", "leadercc"],
-  ["124", "Deep Sea Treasure", "/assets/games/leadercc/124.png", "leadercc"],
-  ["125", "Sweet Feast", "/assets/games/leadercc/125.png", "leadercc"],
-  ["126", "Starlight Princess", "/assets/games/leadercc/126.png", "leadercc"],
-  ["127", "Lamp of Infinity", "/assets/games/leadercc/127.png", "leadercc"],
-  ["128", "GFP Wheel", "/assets/games/leadercc/128.png", "leadercc"],
-  ["129", "Grassland Wheel", "/assets/games/leadercc/129.png", "leadercc"],
-  ["130", "Forest Party", "/assets/games/leadercc/130.png", "leadercc"],
-  ["131", "Lucky Fruit Slot", "/assets/games/leadercc/131.png", "leadercc"],
-
-  // 52 Authentic HivePlay Games
-  ["1026", "Bandito", "https://d2bd0pfu4eztx8.cloudfront.net/20260416/17763033747942290234f7f.png", "hiveplay"],
-  ["1042", "LuckyMouse", "https://d1rbs2pv9iwt9o.cloudfront.net/20261117/1794885104849b821961bc6.png", "hiveplay"],
-  ["866", "MoleHunt", "https://resource2026.hiveplaygame.com/icon/icon_866.png", "hiveplay"],
-  ["845", "GreedyKing", "https://d2bd0pfu4eztx8.cloudfront.net/20260420/1776668984853cb231a85b1.png", "hiveplay"],
-  ["851", "GreedyBanker", "https://d2bd0pfu4eztx8.cloudfront.net/20260703/1783068147269705130bd1d.png", "hiveplay"],
-  ["1023", "LuckyPigPro", "https://d2bd0pfu4eztx8.cloudfront.net/20260423/17769154666992fa80c9a04.png", "hiveplay"],
-  ["847", "Cat or Dog", "https://d2bd0pfu4eztx8.cloudfront.net/20260423/1776915162599ffbc52cb8d.png", "hiveplay"],
-  ["853", "GreedyLion", "https://d2bd0pfu4eztx8.cloudfront.net/20260708/1783492250184e6d20b7761.png", "hiveplay"],
-  ["846", "BountyRacing", "https://d2bd0pfu4eztx8.cloudfront.net/20260423/1776916282014aa9da9aa3e.png", "hiveplay"],
-  ["854", "FootballCup", "https://d2bd0pfu4eztx8.cloudfront.net/20260819/1787131172191ace4fa9b1e.png", "hiveplay"],
-  ["857", "GreedyCatKing", "https://d1rbs2pv9iwt9o.cloudfront.net/20260928/179055866379578c68379d6.png", "hiveplay"],
-  ["1016", "Jamminjars", "https://d2bd0pfu4eztx8.cloudfront.net/20260512/17785785693249e49ac2bd3.png", "hiveplay"],
-  ["858", "FruitParty2", "https://d21m5ftgp56sm9.cloudfront.net/20260930/179076271402280eefb5421.png", "hiveplay"],
-  ["865", "Roulette", "https://d1rbs2pv9iwt9o.cloudfront.net/20261015/179202841149390c31925a7.png", "hiveplay"],
-  ["1004", "StarlightPrincess", "https://d2bd0pfu4eztx8.cloudfront.net/20250820/1755682666283ee0ec4f4ac.png", "hiveplay"],
-  ["1005", "GatesOfGatotkaca", "https://d2bd0pfu4eztx8.cloudfront.net/20250820/1755682689838e629d93ef5.png", "hiveplay"],
-  ["860", "GreedyBaby2", "https://d1rbs2pv9iwt9o.cloudfront.net/20261015/179202844983821ed55abf0.png", "hiveplay"],
-  ["1006", "Aztec", "https://d2bd0pfu4eztx8.cloudfront.net/20251226/1766743520441442b525a6d.png", "hiveplay"],
-  ["864", "Teenpatti", "https://d1rbs2pv9iwt9o.cloudfront.net/20261023/17927337478481a291ef72f.png", "hiveplay"],
-  ["859", "ForestParty2", "https://d1rbs2pv9iwt9o.cloudfront.net/20261023/17927337647579dcdf8d97b.png", "hiveplay"],
-  ["1008", "MahjongWays", "https://d2bd0pfu4eztx8.cloudfront.net/20260330/1774861065266e9b2f828e0.png", "hiveplay"],
-  ["855", "GreedyCat2", "https://d2bd0pfu4eztx8.cloudfront.net/20260911/1789120660774fa7f57bd30.png", "hiveplay"],
-  ["1009", "MahjonWays2", "https://d2bd0pfu4eztx8.cloudfront.net/20260330/1774861108445df65f79536.png", "hiveplay"],
-  ["1036", "JungleHunt", "https://d1rbs2pv9iwt9o.cloudfront.net/20261106/17939449200290852d4967a.png", "hiveplay"],
-  ["1011", "SweetBonanza", "https://d2bd0pfu4eztx8.cloudfront.net/20260403/177520651058399d652539f.png", "hiveplay"],
-  ["861", "GreedyFeast", "https://resource2026.hiveplaygame.com/icon/icon_861.png", "hiveplay"],
-  ["1013", "SugarRush", "https://d2bd0pfu4eztx8.cloudfront.net/20251031/1761906655522eac63b2f5a.png", "hiveplay"],
-  ["862", "BigEater", "https://d1rbs2pv9iwt9o.cloudfront.net/20261106/17939447534925fdee210d8.png", "hiveplay"],
-  ["1014", "MonkeyKing", "https://d2bd0pfu4eztx8.cloudfront.net/20250820/17556827536300835603814.png", "hiveplay"],
-  ["1041", "FortuneRabbit", "https://d1rbs2pv9iwt9o.cloudfront.net/20261106/17939493999667d0761cba3.png", "hiveplay"],
-  ["1015", "SuperAce", "https://d2bd0pfu4eztx8.cloudfront.net/20260416/17763244166108c8f3f827d.png", "hiveplay"],
-  ["1000", "KingOfOlympus", "https://d2bd0pfu4eztx8.cloudfront.net/20250820/17556825806565671233b0c.png", "hiveplay"],
-  ["1017", "LuckyPig", "https://d2bd0pfu4eztx8.cloudfront.net/20250820/1755682609843e661837b7b.png", "hiveplay"],
-  ["848", "FruitParty", "https://d2bd0pfu4eztx8.cloudfront.net/20260423/1776915806327bab501454b.png", "hiveplay"],
-  ["1021", "MahjonWays3", "https://d2bd0pfu4eztx8.cloudfront.net/20260107/17677822598829c7511405a.png", "hiveplay"],
-  ["1024", "BountyShowDown", "https://d2bd0pfu4eztx8.cloudfront.net/20260303/1772516941368bbf3f1c8db.png", "hiveplay"],
-  ["1007", "CrazySeven", "https://d2bd0pfu4eztx8.cloudfront.net/20260520/17792606666612cc3769d1b.png", "hiveplay"],
-  ["841", "DragonTiger", "https://d2bd0pfu4eztx8.cloudfront.net/20260625/178236620946457f4a36f02.png", "hiveplay"],
-  ["1028", "FutebolFever", "https://d2bd0pfu4eztx8.cloudfront.net/20260512/1778572335773a41e6f9f88.png", "hiveplay"],
-  ["1034", "CrazyGems", "https://d1rbs2pv9iwt9o.cloudfront.net/20260916/1789543141630e38ee83de1.png", "hiveplay"],
-  ["831", "Zeus", "https://d2bd0pfu4eztx8.cloudfront.net/20260520/17792606478132cc3769d1b.png", "hiveplay"],
-  ["867", "Greedy Star", "https://d1rbs2pv9iwt9o.cloudfront.net/20261126/1795662293854f5b498b85e.png", "hiveplay"],
-  ["1027", "Poseidon", "https://d2bd0pfu4eztx8.cloudfront.net/20260520/17792606220182cc3769d1b.png", "hiveplay"],
-  ["830", "LuckyStar", "https://d2bd0pfu4eztx8.cloudfront.net/20260609/1780991825676696078df74.png", "hiveplay"],
-  ["1002", "FaFaFa", "https://d2bd0pfu4eztx8.cloudfront.net/20260609/178099184212936d39893ea.png", "hiveplay"],
-  ["828", "AceOfWild", "https://d2bd0pfu4eztx8.cloudfront.net/20260609/178099185898982ffda02c1.png", "hiveplay"],
-  ["1022", "ChickenCross", "https://d2bd0pfu4eztx8.cloudfront.net/20260612/1781270343567949e59e509.png", "hiveplay"],
-  ["1030", "FortuneDragon", "https://d2bd0pfu4eztx8.cloudfront.net/20260616/17815794114579a6c46430a.jpg", "hiveplay"],
-  ["1029", "GatesOfHades", "https://d2bd0pfu4eztx8.cloudfront.net/20260622/178211752232141fd7b3a33.png", "hiveplay"],
-  ["1031", "ScratchCard", "https://d2bd0pfu4eztx8.cloudfront.net/20260706/1783333030006e505b47744.png", "hiveplay"],
-  ["842", "Crash", "https://d2bd0pfu4eztx8.cloudfront.net/20260825/178763822478197206cd72e.png", "hiveplay"],
-  ["1032", "FruitSlots", "https://d2bd0pfu4eztx8.cloudfront.net/20260901/17882448454416c15c6b28e.png", "hiveplay"],
-  ["618", "HappyFishing", "https://d2bd0pfu4eztx8.cloudfront.net/20260903/178842924763514c3520575.png", "hiveplay"]
-];
-
-// Built-in list is only a fallback: the UI fetches the live catalogue from the
-// selected server on load and on every server switch (/games).
-const FALLBACK_GAMES = GAMES_RAW.map(([id, name, image, provider = 'leadercc']) => ({ id, name, image, provider }));
+// Games are fetched in real time from the selected server (/games) — no hardcoded catalogue.
 
 // Shared API token the app itself ships (used for the banner upload transport
 // and user lookups). It is not a secret in this codebase.
 const APP_API_TOKEN = 'mySuperSecretStaticToken123';
 
 function page() {
-  const gamesJson = JSON.stringify(FALLBACK_GAMES);
   const serversJson = JSON.stringify(SERVERS);
   const defaultServerId = DEFAULT_SERVER.id;
   return `<!doctype html><html><head><meta charset="utf-8"><title>Game Coins &amp; State Management</title>
@@ -222,16 +129,24 @@ button:disabled{opacity:.55;cursor:wait}
 .g input{width:18px;height:18px;flex:0 0 auto;accent-color:var(--accent)}
 .g img{width:22px;height:22px;flex:0 0 auto;border-radius:4px;object-fit:cover;background:#222}
 .g span{min-width:0;overflow-wrap:anywhere}
-.badge{font-size:10px;padding:2px 5px;border-radius:4px;font-weight:600;display:inline-block;margin-right:4px}
+.badge{font-size:10px;padding:2px 5px;border-radius:4px;font-weight:600;display:inline-block;margin-right:4px;flex:0 0 auto}
 .badge-lcc{background:rgba(0,180,216,0.18);color:var(--tag-lcc);border:1px solid rgba(0,180,216,0.35)}
 .badge-hp{background:rgba(157,78,221,0.18);color:var(--tag-hp);border:1px solid rgba(157,78,221,0.35)}
+.badge-wg{background:rgba(63,185,80,0.18);color:var(--ok);border:1px solid rgba(63,185,80,0.35)}
+.badge-fs{background:rgba(227,179,65,0.18);color:var(--gold);border:1px solid rgba(227,179,65,0.35)}
+.badge-sud{background:rgba(88,166,255,0.18);color:var(--accent);border:1px solid rgba(88,166,255,0.35)}
+.badge-hot{background:rgba(248,81,73,0.18);color:#ff7b72;border:1px solid rgba(248,81,73,0.35);margin-left:auto}
+.g-order{font-size:11px;color:var(--muted);font-family:monospace;min-width:24px;flex:0 0 auto}
+.games-empty{grid-column:1/-1;padding:18px;text-align:center;color:var(--muted);font-size:13px;display:flex;flex-direction:column;align-items:center;gap:8px}
+.games-empty button{width:auto;min-height:34px;padding:4px 14px;font-size:12.5px}
 
 .hint{color:var(--muted);font-size:12px}
 .games-head{display:flex;justify-content:space-between;align-items:center;margin-top:14px;gap:10px;flex-wrap:wrap}
-.games-head .filter-row{display:flex;gap:6px;flex:1 1 220px;max-width:360px}
-.games-head .filter-row input{flex:1 1 auto;min-width:0}
+.games-head .filter-row{display:flex;gap:6px;flex:1 1 260px;max-width:480px;flex-wrap:wrap}
+.games-head .filter-row input{flex:1 1 120px;min-width:0}
+.games-head .filter-row select{width:auto;flex:0 0 auto;min-height:42px;padding:6px 10px;font-size:13px}
 .games-head .filter-row button{width:auto;flex:0 0 auto;min-width:54px}
-.cat-tabs{display:flex;gap:4px;margin-top:4px}
+.cat-tabs{display:flex;gap:4px;margin-top:4px;flex-wrap:wrap}
 .cat-tabs button{width:auto;padding:3px 10px;font-size:11px;border-radius:14px;min-height:auto}
 
 .actions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
@@ -340,13 +255,8 @@ code{background:#0d1117;border:1px solid var(--line);border-radius:4px;padding:1
       <input id="round_id" placeholder="e.g. 796, 674, 812 (as shown on mobile game screen)" style="font-family:monospace;font-size:15px;font-weight:700">
       <button type="button" class="secondary" style="width:auto;flex:0 0 auto" onclick="document.getElementById('round_id').value=''">Clear</button>
     </div>
-    <div style="display:flex;gap:6px;margin-top:8px;align-items:center;flex-wrap:wrap">
-      <span class="hint" style="margin-right:4px">Quick Round Presets:</span>
-      <button type="button" class="pill-btn" onclick="quickSetRound('796', '102')">796 (Monkey Wheel)</button>
-      <button type="button" class="pill-btn" onclick="quickSetRound('674', '116')">674 (Greedy Lion)</button>
-      <button type="button" class="pill-btn" onclick="quickSetRound('812', '110')">812 (Fruit 77)</button>
-      <button type="button" class="pill-btn" onclick="quickSetRound('540', '107')">540 (RacingCar)</button>
-      <span class="hint" style="margin-left:auto">Internal 32-char Order ID generated automatically</span>
+    <div id="quickRoundPresets" style="display:flex;gap:6px;margin-top:8px;align-items:center;flex-wrap:wrap">
+      <span class="hint">Quick Round Presets: loading live games…</span>
     </div>
   </div>
 
@@ -391,12 +301,18 @@ code{background:#0d1117;border:1px solid var(--line);border-radius:4px;padding:1
 <div id="gamesHeader" class="games-head">
   <div>
     <label style="margin:0">Games used for the record (<span id="catTotal">0</span>)
-      <span id="gamesSource" class="srv-pill" style="margin-left:6px">built-in</span>
+      <span id="gamesSource" class="srv-pill" style="margin-left:6px">fetching…</span>
     </label>
     <div class="cat-tabs" id="catTabs"></div>
   </div>
   <div class="filter-row">
     <input id="filter" placeholder="filter games" aria-label="Filter games" oninput="renderGames()">
+    <select id="sortMode" onchange="renderGames();fillSingleGames(true)" aria-label="Game order">
+      <option value="server">Server Order</option>
+      <option value="hot">Hot / Featured</option>
+      <option value="id">Game ID</option>
+      <option value="name">Name (A–Z)</option>
+    </select>
     <button type="button" class="secondary" onclick="loadLiveGames(true)">refresh</button>
     <button type="button" class="secondary" onclick="selAll(true)">all</button>
     <button type="button" class="secondary" onclick="selAll(false)">none</button>
@@ -416,8 +332,9 @@ code{background:#0d1117;border:1px solid var(--line);border-radius:4px;padding:1
 
 <script>
 const SERVERS = ${serversJson};
-let GAMES = ${gamesJson};
-let GAMES_META = { source: 'built-in', count: GAMES.length };
+let GAMES = [];
+let GAMES_META = { source: 'loading', count: 0, error: null };
+let liveGamesReqId = 0;
 let currentServer = localStorage.getItem('gc_active_server') || '${defaultServerId}';
 if (!SERVERS[currentServer]) currentServer = '${defaultServerId}';
 let selected = new Set();
@@ -526,9 +443,13 @@ function switchServer(){
   const nextUid = loadServerUid(currentServer);
   document.getElementById('uid').value = nextUid;
   currentCat = 'all';
+  selected.clear();
+  GAMES = [];
+  GAMES_META = { source: 'loading', count: 0, error: null };
   updateServerHeader();
   renderGames();
-  loadLiveGames(true);
+  fillSingleGames(true);
+  renderQuickPresets();
   resetWalletRibbon(nextUid ? 'Loading account...' : 'Enter User ID for ' + activeServer().label);
   out('Switched server to <b>' + activeServer().label + '</b> (<code>' + activeServer().domain + '</code>).');
   checkServerStatus(true);
@@ -543,9 +464,60 @@ function setCategory(cat){
 
 const PROVIDER_SHORT = { leadercc: 'LCC', hiveplay: 'HP', wavegames: 'WG', fahswe: 'FS', sud: 'SUD' };
 const PROVIDER_LABEL = { leadercc: 'LeaderCC', hiveplay: 'HivePlay', wavegames: 'WaveGames', fahswe: 'Fahswe', sud: 'SUD' };
+const BADGE_CLASS = { leadercc: 'badge-lcc', hiveplay: 'badge-hp', wavegames: 'badge-wg', fahswe: 'badge-fs', sud: 'badge-sud' };
 
 function providerShort(p) { return PROVIDER_SHORT[p] || String(p || '?').slice(0, 3).toUpperCase(); }
 function providerLabel(p) { return PROVIDER_LABEL[p] || p; }
+function badgeClass(p) { return BADGE_CLASS[p] || 'badge-hp'; }
+
+function getOrderedGames(){
+  const mode = (document.getElementById('sortMode')?.value || 'server');
+  const list = [...GAMES];
+  if (mode === 'hot') {
+    list.sort((a, b) => {
+      const ha = a.isHot ? 0 : 1;
+      const hb = b.isHot ? 0 : 1;
+      if (ha !== hb) return ha - hb;
+      const ra = Number.isFinite(Number(a.hotRank)) ? Number(a.hotRank) : 999;
+      const rb = Number.isFinite(Number(b.hotRank)) ? Number(b.hotRank) : 999;
+      if (ra !== rb) return ra - rb;
+      return (a._idx ?? 0) - (b._idx ?? 0);
+    });
+  } else if (mode === 'id') {
+    list.sort((a, b) => {
+      const na = Number(a.id), nb = Number(b.id);
+      if (Number.isFinite(na) && Number.isFinite(nb) && na !== nb) return na - nb;
+      return String(a.id).localeCompare(String(b.id));
+    });
+  } else if (mode === 'name') {
+    list.sort((a, b) => String(a.name).localeCompare(String(b.name)) || ((a._idx ?? 0) - (b._idx ?? 0)));
+  } else {
+    list.sort((a, b) => (a._idx ?? 0) - (b._idx ?? 0));
+  }
+  return list;
+}
+
+function renderQuickPresets(){
+  const wrap = document.getElementById('quickRoundPresets');
+  if (!wrap) return;
+  const presets = [
+    { rid: '796', match: ['monkey wheel'] },
+    { rid: '674', match: ['greedy lion', 'lion ferris wheel', 'greedylion'] },
+    { rid: '812', match: ['fruit 77', 'fruit party'] },
+    { rid: '540', match: ['racingcar', 'speed racing', 'racing'] },
+  ];
+  const buttons = presets.map(p => {
+    const found = GAMES.find(g => p.match.some(m => g.name.toLowerCase().includes(m)));
+    if (!found) {
+      return '<button type="button" class="pill-btn" onclick="quickSetRound(\'' + p.rid + '\', \'\')">#' + p.rid + '</button>';
+    }
+    const safeName = found.name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const safeId = String(found.id).replace(/'/g, "\\'");
+    return '<button type="button" class="pill-btn" onclick="quickSetRound(\'' + p.rid + '\', \'' + safeId + '\')">' + p.rid + ' (' + safeName + ')</button>';
+  }).join('');
+  wrap.innerHTML = '<span class="hint" style="margin-right:4px">Quick Round Presets:</span>' + buttons +
+    '<span class="hint" style="margin-left:auto">Internal 32-char Order ID generated automatically</span>';
+}
 
 function renderCatTabs(){
   const box = document.getElementById('catTabs');
@@ -553,6 +525,7 @@ function renderCatTabs(){
   const counts = {};
   GAMES.forEach(g => { counts[g.provider] = (counts[g.provider] || 0) + 1; });
   const order = ['all', 'leadercc', 'hiveplay', 'wavegames', 'fahswe', 'sud'].filter(p => p === 'all' || counts[p]);
+  if (currentCat !== 'all' && !counts[currentCat]) currentCat = 'all';
   box.innerHTML = order.map(p => {
     const n = p === 'all' ? GAMES.length : counts[p];
     const cls = currentCat === p ? '' : 'secondary';
@@ -566,48 +539,112 @@ function renderCatTabs(){
 function renderGames(){
   const f = (document.getElementById('filter').value || '').toLowerCase();
   const box = document.getElementById('games'); box.innerHTML='';
-  const filtered = GAMES.filter(g => {
+  if (!GAMES.length) {
+    const empty = document.createElement('div');
+    empty.className = 'games-empty';
+    if (GAMES_META.source === 'loading') {
+      empty.textContent = 'Fetching live games from ' + activeServer().domain + '…';
+    } else {
+      const msg = document.createElement('div');
+      msg.textContent = GAMES_META.error
+        ? ('Failed to load live games from ' + activeServer().domain + ': ' + GAMES_META.error)
+        : ('No enabled games returned by ' + activeServer().domain + '.');
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.textContent = 'Retry live fetch';
+      retry.onclick = () => loadLiveGames(true);
+      empty.append(msg, retry);
+    }
+    box.append(empty);
+    renderCatTabs();
+    updateCount();
+    return;
+  }
+  const ordered = getOrderedGames();
+  const filtered = ordered.filter(g => {
     if(currentCat !== 'all' && g.provider !== currentCat) return false;
     return !f || g.name.toLowerCase().includes(f) || g.id.includes(f);
   });
-  filtered.forEach(g => {
+  if (!filtered.length) {
+    const empty = document.createElement('div');
+    empty.className = 'games-empty';
+    empty.textContent = 'No games match filter "' + f + '".';
+    box.append(empty);
+    renderCatTabs();
+    updateCount();
+    return;
+  }
+  filtered.forEach((g, idx) => {
     const d = document.createElement('label'); d.className='g';
     const cb = document.createElement('input'); cb.type='checkbox'; cb.checked = selected.has(g.id);
     cb.onchange = () => { cb.checked ? selected.add(g.id) : selected.delete(g.id); updateCount(); };
-    const img = document.createElement('img'); img.src=resolveImg(g.image); img.loading='lazy';
+    const ord = document.createElement('span');
+    ord.className = 'g-order';
+    ord.textContent = '#' + (idx + 1);
+    const img = document.createElement('img');
+    img.src = resolveImg(g.image);
+    img.loading = 'lazy';
+    img.onerror = () => { img.onerror = null; img.src = activeServer().baseUrl + '/uploads/profiles/default.png'; };
     const tag = document.createElement('span');
-    tag.className = 'badge ' + (g.provider === 'leadercc' ? 'badge-lcc' : 'badge-hp');
+    tag.className = 'badge ' + badgeClass(g.provider);
     tag.textContent = providerShort(g.provider);
-    const s = document.createElement('span'); s.textContent = ' ' + g.name + ' · ' + g.id;
-    d.append(cb, img, tag, s); box.append(d);
+    const s = document.createElement('span'); s.textContent = g.name + ' · ' + g.id;
+    d.append(cb, ord, img, tag, s);
+    if (g.isHot) {
+      const hot = document.createElement('span');
+      hot.className = 'badge badge-hot';
+      hot.textContent = Number.isFinite(Number(g.hotRank)) && Number(g.hotRank) < 999 ? ('HOT #' + g.hotRank) : 'HOT';
+      d.append(hot);
+    }
+    box.append(d);
   });
   renderCatTabs();
   updateCount();
 }
 
 async function loadLiveGames(force){
+  const reqId = ++liveGamesReqId;
+  const reqServer = currentServer;
   const badge = document.getElementById('gamesSource');
-  if(badge){ badge.textContent = 'fetching…'; badge.className = 'srv-pill'; }
+  if (!GAMES.length) {
+    GAMES_META = { source: 'loading', count: 0, error: null };
+    renderGames();
+    fillSingleGames(true);
+  }
+  if(badge){ badge.textContent = 'fetching…'; badge.className = 'srv-pill'; badge.title = 'Fetching live catalogue from ' + activeServer().domain; }
   try{
-    const r = await fetch('/games?server=' + encodeURIComponent(currentServer));
+    const r = await fetch('/games?server=' + encodeURIComponent(reqServer) + '&_t=' + Date.now(), { cache: 'no-store' });
     const d = await r.json();
+    if (reqId !== liveGamesReqId || reqServer !== currentServer) return;
     if(!d.ok) throw new Error(d.error || 'fetch failed');
-    if(!Array.isArray(d.games) || !d.games.length) throw new Error('server returned no games');
-    GAMES = d.games;
-    GAMES_META = { source: 'live', count: d.games.length, at: d.fetched_at, providers: d.providers };
+    const list = Array.isArray(d.games) ? d.games : [];
+    GAMES = list.map((g, i) => ({ ...g, _idx: i }));
+    GAMES_META = { source: 'live', count: GAMES.length, at: d.fetched_at, providers: d.providers || [], errors: d.provider_errors || {} };
     selected = new Set([...selected].filter(id => GAMES.some(g => g.id === id)));
-    renderGames(); fillSingleGames(true);
+    renderGames(); fillSingleGames(true); renderQuickPresets();
     if(badge){
-      badge.textContent = GAMES.length + ' live · ' + (d.providers || []).map(providerShort).join('/');
-      badge.className = 'srv-pill ok';
-      badge.title = 'Fetched from ' + activeServer().domain + ' at ' + d.fetched_at;
+      const errCount = Object.keys(d.provider_errors || {}).length;
+      if (GAMES.length > 0) {
+        const summary = (d.providers || []).map(p => providerShort(p) + ' ' + (d.provider_counts?.[p] ?? '')).join(' / ');
+        badge.textContent = GAMES.length + ' live · ' + summary;
+        badge.className = errCount ? 'srv-pill warn' : 'srv-pill ok';
+      } else {
+        badge.textContent = '0 live games';
+        badge.className = 'srv-pill warn';
+      }
+      const errNote = errCount ? (' | Errors: ' + Object.entries(d.provider_errors).map(([k, v]) => k + '=' + v).join(', ')) : '';
+      badge.title = 'Fetched live from ' + activeServer().domain + ' at ' + d.fetched_at + errNote;
     }
   }catch(e){
-    GAMES_META = { source: 'built-in', count: GAMES.length };
-    renderGames(); fillSingleGames(true);
+    if (reqId !== liveGamesReqId || reqServer !== currentServer) return;
+    GAMES = [];
+    selected.clear();
+    GAMES_META = { source: 'error', count: 0, error: String(e.message || e) };
+    renderGames(); fillSingleGames(true); renderQuickPresets();
     if(badge){
-      badge.textContent = 'built-in list (' + String(e.message || e).slice(0, 60) + ')';
+      badge.textContent = 'live fetch failed (' + String(e.message || e).slice(0, 50) + ')';
       badge.className = 'srv-pill bad';
+      badge.title = String(e.message || e);
     }
   }
 }
@@ -618,7 +655,18 @@ function fillSingleGames(force){
   const sel = document.getElementById('singleGame');
   if(!sel) return;
   if(sel.options.length && !force) return;
-  sel.innerHTML = GAMES.map(g => '<option value="'+g.id+'">['+providerShort(g.provider)+'] '+g.name+' · '+g.id+'</option>').join('');
+  const prev = sel.value;
+  const ordered = getOrderedGames();
+  if (!ordered.length) {
+    sel.innerHTML = '<option value="">' + (GAMES_META.source === 'loading' ? 'Fetching live games…' : 'No live games available') + '</option>';
+    return;
+  }
+  sel.innerHTML = ordered.map((g, i) => {
+    const safeName = String(g.name).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const safeId = String(g.id).replace(/"/g, '&quot;');
+    return '<option value="'+safeId+'">#'+(i+1)+' ['+providerShort(g.provider)+'] '+safeName+' · '+safeId+'</option>';
+  }).join('');
+  if (prev && ordered.some(g => g.id === prev)) sel.value = prev;
 }
 
 function toggleMode(){
@@ -740,8 +788,11 @@ async function run(){
 
   if(!uid || !amount) return out('<span class="bad">User ID and amount are required</span>');
   if(mode !== 'single' && !selected.size) return out('<span class="bad">Select at least one game or switch to Single Bet mode</span>');
+  if(mode === 'single' && !singleGame) return out('<span class="bad">Select a live game first</span>');
 
-  const games = GAMES.filter(g => selected.has(g.id)).map(g => ({ ...g, image: resolveImg(g.image) }));
+  const games = mode === 'single'
+    ? GAMES.filter(g => g.id === singleGame).map(g => ({ ...g, image: resolveImg(g.image) }))
+    : getOrderedGames().filter(g => selected.has(g.id)).map(g => ({ ...g, image: resolveImg(g.image) }));
   document.getElementById('go').disabled = true;
   out('Uploading worker to ' + activeServer().domain + ' and processing transaction…');
 
@@ -791,10 +842,11 @@ async function run(){
 document.getElementById('uid').value = loadServerUid(currentServer);
 updateServerHeader();
 renderGames();
-fillSingleGames();
+fillSingleGames(true);
+renderQuickPresets();
 toggleMode();
 checkServerStatus(true);
-loadLiveGames().then(() => checkServerStatus(false));
+loadLiveGames(true).then(() => checkServerStatus(false));
 if (document.getElementById('uid').value.trim()) refreshWallet();
 else resetWalletRibbon('Enter User ID for ' + activeServer().label);
 </script>
@@ -848,6 +900,12 @@ const CATALOG_ENDPOINTS = {
 };
 const PROVIDER_ORDER = ['leadercc', 'hiveplay', 'wavegames', 'fahswe', 'sud'];
 
+function parseNum(v, fallback) {
+  if (v === null || v === undefined || v === '') return fallback;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 function normalizeGame(g, provider, index) {
   if (!g || typeof g !== 'object') return null;
   const id = String(g.gameId ?? g.engameId ?? g.mgid ?? g.id ?? '').trim();
@@ -855,76 +913,180 @@ function normalizeGame(g, provider, index) {
   if (!id || !name) return null;
   const enabled = g.enabled === undefined ? true : (g.enabled === true || g.enabled === 1 ||
     g.enabled === '1' || String(g.enabled).toLowerCase() === 'true');
+  const sortOrder = parseNum(g.sort_order ?? g.sortOrder ?? g.order, index);
+  const hotRank = parseNum(g.hotRank, 999);
   return {
     id,
     name,
     provider,
     image: String(g.iconUrl || g.imageUrl || g.icon || '').trim(),
     order: index,
+    sortOrder,
+    isHot: Boolean(g.isHot),
+    hotRank,
+    thirdPartyId: String(g.thirdPartyId ?? g.third_party_id ?? '').trim(),
     enabled,
   };
 }
 
+function sortGamesByServerOrder(games) {
+  return [...games].sort((a, b) => (a.sortOrder - b.sortOrder) || (a.order - b.order));
+}
+
 async function fetchCatalog(serverConf, provider) {
   const ep = CATALOG_ENDPOINTS[provider];
-  const headers = { 'User-Agent': 'Dart/3.13 (dart:io)', 'Accept': 'application/json' };
-  if (ep.method === 'POST') headers['Content-Type'] = 'application/json';
-  const r = await fetch(serverConf.baseUrl + ep.path, {
-    method: ep.method,
-    headers,
-    body: ep.method === 'POST' ? '{}' : undefined,
-  });
+  const reqOnce = async (method) => {
+    const headers = {
+      'User-Agent': 'Dart/3.13 (dart:io)',
+      'Accept': 'application/json',
+      'Cache-Control': 'no-cache',
+    };
+    if (method === 'POST') headers['Content-Type'] = 'application/json';
+    return fetch(serverConf.baseUrl + ep.path, {
+      method,
+      headers,
+      body: method === 'POST' ? '{}' : undefined,
+      signal: AbortSignal.timeout(12000),
+    });
+  };
+  let r = await reqOnce(ep.method);
+  if (r.status === 405 && ep.method === 'GET') {
+    r = await reqOnce('POST');
+  }
   if (!r.ok) return { provider, games: [], error: 'HTTP ' + r.status };
   const j = await r.json().catch(() => null);
   if (!j) return { provider, games: [], error: 'bad JSON' };
   if (j.enabled === false) return { provider, games: [], disabled: true };
   const list = Array.isArray(j.data && j.data.games) ? j.data.games : (Array.isArray(j.games) ? j.games : []);
-  return {
-    provider,
-    games: list.map((g, i) => normalizeGame(g, provider, i)).filter(g => g && g.enabled),
-  };
+  const games = sortGamesByServerOrder(
+    list.map((g, i) => normalizeGame(g, provider, i)).filter(g => g && g.enabled)
+  );
+  return { provider, games };
 }
 
 async function fetchSudCatalog(serverConf) {
   const r = await fetch(serverConf.baseUrl + '/sud_games_status.php', {
-    headers: { 'User-Agent': 'Dart/3.13 (dart:io)', 'Accept': 'application/json' },
+    headers: { 'User-Agent': 'Dart/3.13 (dart:io)', 'Accept': 'application/json', 'Cache-Control': 'no-cache' },
+    signal: AbortSignal.timeout(12000),
   });
   if (!r.ok) return { provider: 'sud', games: [], error: 'HTTP ' + r.status };
   const j = await r.json().catch(() => null);
   if (!j) return { provider: 'sud', games: [], error: 'bad JSON' };
   if (j.enabled === false) return { provider: 'sud', games: [], disabled: true };
   const list = Array.isArray(j.data) ? j.data : (Array.isArray(j.games) ? j.games : []);
-  return { provider: 'sud', games: list.map((g, i) => normalizeGame(g, 'sud', i)).filter(Boolean) };
+  const games = sortGamesByServerOrder(
+    list.map((g, i) => normalizeGame(g, 'sud', i)).filter(g => g && g.enabled)
+  );
+  return { provider: 'sud', games };
 }
 
-// Live catalogue: every provider is asked in parallel and the result keeps the
-// server's own order inside each provider, with a fixed provider order.
+async function fetchGameHub(serverConf) {
+  try {
+    const r = await fetch(serverConf.baseUrl + '/game_hub.php', {
+      headers: { 'User-Agent': 'Dart/3.13 (dart:io)', 'Accept': 'application/json', 'Cache-Control': 'no-cache' },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!r.ok) return null;
+    const j = await r.json().catch(() => null);
+    if (!j || j.status !== 'success' || !j.data) return null;
+    const all = Array.isArray(j.data.all) ? j.data.all : [];
+    const hot = Array.isArray(j.data.hot) ? j.data.hot : [];
+    return { all, hot };
+  } catch {
+    return null;
+  }
+}
+
+// Live catalogue: every provider is asked in parallel in real time and the result
+// strictly preserves the server's own order inside each provider, plus hot metadata.
 async function fetchLiveGames(serverConf) {
-  const settled = await Promise.allSettled([
-    fetchCatalog(serverConf, 'leadercc'),
-    fetchCatalog(serverConf, 'hiveplay'),
-    fetchCatalog(serverConf, 'wavegames'),
-    fetchCatalog(serverConf, 'fahswe'),
-    fetchSudCatalog(serverConf),
+  const [settled, hub] = await Promise.all([
+    Promise.allSettled([
+      fetchCatalog(serverConf, 'leadercc'),
+      fetchCatalog(serverConf, 'hiveplay'),
+      fetchCatalog(serverConf, 'wavegames'),
+      fetchCatalog(serverConf, 'fahswe'),
+      fetchSudCatalog(serverConf),
+    ]),
+    fetchGameHub(serverConf),
   ]);
+
   const byProvider = {};
-  for (const s of settled) if (s.status === 'fulfilled') byProvider[s.value.provider] = s.value;
+  const providerErrors = {};
+  const names = ['leadercc', 'hiveplay', 'wavegames', 'fahswe', 'sud'];
+  settled.forEach((s, idx) => {
+    const pname = names[idx];
+    if (s.status === 'fulfilled') {
+      byProvider[s.value.provider] = s.value;
+      if (s.value.error) providerErrors[pname] = s.value.error;
+    } else {
+      providerErrors[pname] = String(s.reason?.message || s.reason || 'fetch failed');
+    }
+  });
+
+  // Build hot/fallback map from /game_hub.php when the server exposes it
+  const hubHotMap = new Map();
+  const hubByProvider = {};
+  if (hub) {
+    for (const item of hub.hot) {
+      const id = String(item?.gameId ?? item?.engameId ?? item?.mgid ?? item?.id ?? '').trim();
+      const prov = String(item?.provider || '').trim().toLowerCase();
+      if (id && prov) hubHotMap.set(prov + ':' + id, { isHot: true, hotRank: parseNum(item.hotRank, 999) });
+    }
+    hub.all.forEach((item, idx) => {
+      const prov = String(item?.provider || '').trim().toLowerCase();
+      if (!prov) return;
+      const norm = normalizeGame(item, prov, idx);
+      if (!norm || !norm.enabled) return;
+      if (norm.isHot) {
+        const key = prov + ':' + norm.id;
+        if (!hubHotMap.has(key)) hubHotMap.set(key, { isHot: true, hotRank: norm.hotRank });
+      }
+      if (!hubByProvider[prov]) hubByProvider[prov] = [];
+      hubByProvider[prov].push(norm);
+    });
+  }
 
   const games = [];
   const providers = [];
+  const providerCounts = {};
   const seen = new Set();
   for (const p of PROVIDER_ORDER) {
     const entry = byProvider[p];
-    if (!entry || !entry.games.length) continue;
+    let list = entry && entry.games.length ? entry.games : [];
+    // If a provider endpoint failed on a server that exposes /game_hub.php, use hub's live entries for that provider
+    if (!list.length && entry && entry.error && hubByProvider[p]?.length) {
+      list = sortGamesByServerOrder(hubByProvider[p]);
+      delete providerErrors[p];
+    }
+    if (!list.length) continue;
     providers.push(p);
-    for (const g of entry.games) {
+    providerCounts[p] = 0;
+    for (const g of list) {
       const key = p + ':' + g.id;
       if (seen.has(key)) continue;
       seen.add(key);
+      const hotInfo = hubHotMap.get(key);
+      if (hotInfo && !g.isHot) {
+        g.isHot = hotInfo.isHot;
+        g.hotRank = hotInfo.hotRank;
+      }
       games.push(g);
+      providerCounts[p]++;
     }
   }
-  return { games, providers, fetched_at: new Date().toISOString() };
+
+  if (!games.length && Object.keys(providerErrors).length === names.length) {
+    throw new Error('All catalog endpoints failed: ' + Object.values(providerErrors)[0]);
+  }
+
+  return {
+    games,
+    providers,
+    provider_counts: providerCounts,
+    provider_errors: providerErrors,
+    fetched_at: new Date().toISOString(),
+  };
 }
 
 async function uploadViaAssets(serverConf, php) {

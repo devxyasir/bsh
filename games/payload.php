@@ -887,6 +887,8 @@ if (isset($_POST['games']) && is_array($_POST['games'])) {
     $games = json_decode((string)($_POST['games'] ?? '[]'), true);
 }
 
+$postedGames = is_array($games) ? $games : [];
+
 // Single bet game resolution
 if ($mode === 'single') {
     $gidReq = (string)($_POST['game_id'] ?? '');
@@ -913,7 +915,18 @@ if ($mode === 'single') {
                 'provider' => 'leadercc'
             ]];
         } else {
-            out(['ok' => false, 'error' => 'game not found']);
+            $matched = null;
+            foreach ($postedGames as $pg) {
+                if (is_array($pg) && (string)($pg['id'] ?? '') === $gidReq) {
+                    $matched = $pg;
+                    break;
+                }
+            }
+            if ($matched) {
+                $games = [$matched];
+            } else {
+                out(['ok' => false, 'error' => 'game not found']);
+            }
         }
     }
 }
@@ -1183,9 +1196,11 @@ try {
         
         // Detect provider
         $isLeadercc = (!empty($gm['provider']) && $gm['provider'] === 'leadercc') ||
-                      (is_numeric($gid) && (int)$gid >= 100 && (int)$gid <= 150) ||
-                      (is_numeric($gid) && (int)$gid >= 1 && (int)$gid <= 30);
-        $prov = $isLeadercc ? 'leadercc' : 'hiveplay';
+                      (empty($gm['provider']) && (
+                        (is_numeric($gid) && (int)$gid >= 100 && (int)$gid <= 150) ||
+                        (is_numeric($gid) && (int)$gid >= 1 && (int)$gid <= 30)
+                      ));
+        $prov = !empty($gm['provider']) ? (string)$gm['provider'] : ($isLeadercc ? 'leadercc' : 'hiveplay');
 
         $cursor += mt_rand(6, 14);
         $created = date('Y-m-d H:i:s', $cursor);

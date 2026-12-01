@@ -1466,3 +1466,45 @@ hr {
   white-space: nowrap;
 }
 .logout-btn:hover { background: var(--surface-3); color: var(--text); text-decoration: none; }
+
+/* ---------- update record: game picker ---------- */
+
+.rec-games {
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #FBF8F1;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rec-game {
+  display: grid;
+  grid-template-columns: auto 1fr auto 74px;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.rec-game:hover { background: var(--surface-3); }
+.rec-game-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text); }
+.rec-game .log { font-size: 10.5px; }
+.rec-game .rec-gr { height: 28px; padding: 0 6px; font-size: 12px; text-align: right; }
+
+.rec-giftlist { max-height: 220px; }
+.rec-gift {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.rec-gift:hover { background: var(--surface-3); }
+.rec-gift-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }

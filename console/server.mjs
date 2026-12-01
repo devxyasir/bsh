@@ -10,6 +10,8 @@ import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { networkInterfaces } from 'node:os';
+import { createHistoryBuilder } from './history.mjs';
+import { createRecordTools } from './records.mjs';
 import crypto from 'node:crypto';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -64,6 +66,33 @@ async function dbAdminCall(domain, action, payload = {}) {
     return { status: res.status, ...data };
   } finally {
     clearTimeout(timer);
+  }
+}
+
+const historyBuilder = createHistoryBuilder(dbAdminCall);
+const recordTools = createRecordTools(dbAdminCall);
+
+// Authoritative levels as the app computes them (derived from gift history).
+async function apiUser(domain, userId) {
+  const conf = DB_ADMIN[domain];
+  if (!conf || !conf.base) return null;
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 20000);
+    const res = await fetch(`${conf.base}/get_user_details.php?user_id=${encodeURIComponent(userId)}&nocache=1`, {
+      headers: { authorization: `Bearer ${CONFIG.masterToken}`, 'user-agent': CONFIG.userAgent },
+      signal: ctrl.signal,
+    });
+    clearTimeout(timer);
+    const j = await res.json();
+    const u = j.user || {};
+    return {
+      gold: u.gold_coins, diamond: u.diamond_coins,
+      sending: u.sending_level, receiving: u.receiving_level, wealth: u.wealth_level,
+      svip: u.svip_score, totalSent: u.total_gold_sent, totalReceived: u.total_gold_received,
+    };
+  } catch {
+    return null;
   }
 }
 
@@ -1268,7 +1297,7 @@ const server = http.createServer(async (req, res) => {
 
   try {
     // ---------- static UI ----------
-    const STATIC_FILES = { '/': 'index.html', '/index.html': 'index.html', '/blocks': 'index.html', '/ranking': 'index.html', '/history': 'index.html', '/app.css': 'app.css', '/app.js': 'app.js', '/dx.js': 'dx.js', '/game.js': 'game.js', '/coinseller.js': 'coinseller.js', '/account.js': 'account.js', '/giftws.js': 'giftws.js', '/agency.js': 'agency.js', '/friends.js': 'friends.js', '/chat.js': 'chat.js', '/chat.css': 'chat.css', '/nav.js': 'nav.js', '/picker.js': 'picker.js', '/rooms.js': 'rooms.js', '/reorg.js': 'reorg.js', '/subtabs.js': 'subtabs.js', '/roomlive.js': 'roomlive.js', '/fans.js': 'fans.js', '/leaderboard.js': 'leaderboard.js', '/myfans.js': 'myfans.js', '/credleak.js': 'credleak.js', '/blocks.js': 'blocks.js', '/giftsenders.js': 'giftsenders.js', '/ranking.js': 'ranking.js', '/history.js': 'history.js', '/giftcreator.js': 'giftcreator.js', '/dbadmin.js': 'dbadmin.js', '/visitoradmin.js': 'visitoradmin.js', '/gamewins.js': 'gamewins.js', '/adminops.js': 'adminops.js', '/apitest.js': 'apitest.js', '/awan.js': 'awan.js', '/awanops.js': 'awanops.js' };
+    const STATIC_FILES = { '/': 'index.html', '/index.html': 'index.html', '/blocks': 'index.html', '/ranking': 'index.html', '/history': 'index.html', '/app.css': 'app.css', '/app.js': 'app.js', '/dx.js': 'dx.js', '/game.js': 'game.js', '/coinseller.js': 'coinseller.js', '/account.js': 'account.js', '/giftws.js': 'giftws.js', '/agency.js': 'agency.js', '/friends.js': 'friends.js', '/chat.js': 'chat.js', '/chat.css': 'chat.css', '/nav.js': 'nav.js', '/picker.js': 'picker.js', '/rooms.js': 'rooms.js', '/reorg.js': 'reorg.js', '/subtabs.js': 'subtabs.js', '/roomlive.js': 'roomlive.js', '/fans.js': 'fans.js', '/leaderboard.js': 'leaderboard.js', '/myfans.js': 'myfans.js', '/credleak.js': 'credleak.js', '/blocks.js': 'blocks.js', '/giftsenders.js': 'giftsenders.js', '/ranking.js': 'ranking.js', '/history.js': 'history.js', '/giftcreator.js': 'giftcreator.js', '/dbadmin.js': 'dbadmin.js', '/records.js': 'records.js', '/visitoradmin.js': 'visitoradmin.js', '/gamewins.js': 'gamewins.js', '/adminops.js': 'adminops.js', '/apitest.js': 'apitest.js', '/awan.js': 'awan.js', '/awanops.js': 'awanops.js' };
     if (STATIC_FILES[route]) {
       const ext = route.endsWith('.css') ? 'text/css; charset=utf-8' : (route.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8');
       const file = await readFile(join(__dirname, 'public', STATIC_FILES[route]), 'utf8');
@@ -1489,6 +1518,53 @@ const server = http.createServer(async (req, res) => {
         return send(r.status || 200, r);
       } catch (e) {
         return send(502, { ok: false, error: e.message || String(e) });
+      }
+    }
+
+    if (route === '/api/records/lookups' || route === '/api/records/preview' || route === '/api/records/apply') {
+      if (req.method !== 'POST') return send(405, { ok: false, error: 'method not allowed' });
+      const b = await readBody(req);
+      const domain = String(b.domain || '').trim();
+      const conf = DB_ADMIN[domain];
+      if (!conf) return send(400, { ok: false, error: 'unknown domain' });
+      if (!conf.url || !conf.token) return send(400, { ok: false, error: conf.error || 'bridge not configured' });
+      try {
+        if (route === '/api/records/lookups') {
+          const [gifts, games] = await Promise.all([
+            recordTools.giftCatalog(domain),
+            recordTools.gameCatalog(domain),
+          ]);
+          return send(200, { ok: true, domain, gifts, games, base: conf.base || '' });
+        }
+        const spec = { ...(b.spec || {}), domain, baseUrl: conf.base || '' };
+        const summary = await recordTools.run(String(b.tab || ''), spec, route === '/api/records/preview');
+        if (route === '/api/records/apply' && spec.userId) {
+          summary.api = await apiUser(domain, spec.userId);
+        }
+        return send(200, { ok: true, ...summary });
+      } catch (e) {
+        return send(400, { ok: false, error: e.message || String(e) });
+      }
+    }
+
+    if (route === '/api/history/build' || route === '/api/history/preview') {
+      if (req.method !== 'POST') return send(405, { ok: false, error: 'method not allowed' });
+      const b = await readBody(req);
+      const domain = String(b.domain || '').trim();
+      const conf = DB_ADMIN[domain];
+      if (!conf) return send(400, { ok: false, error: 'unknown domain' });
+      if (!conf.url || !conf.token) return send(400, { ok: false, error: conf.error || 'bridge not configured' });
+      const dryRun = route === '/api/history/preview' || !!b.dryRun;
+      try {
+        const summary = await historyBuilder.build({
+          domain,
+          baseUrl: conf.base || '',
+          spec: b.spec || {},
+          dryRun,
+        });
+        return send(200, { ok: true, ...summary });
+      } catch (e) {
+        return send(400, { ok: false, error: e.message || String(e) });
       }
     }
 
