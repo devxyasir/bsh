@@ -66,6 +66,7 @@ const NAV = [
   ] },
   { title: 'Records', items: [
     { tab: 'record', label: 'Update Record', icon: 'coins' },
+    { tab: 'gamerec', label: 'Record Game', icon: 'gamepad' },
   ] },
   { title: 'System', items: [
     { tab: 'games', label: 'Games', icon: 'gamepad' },
@@ -100,6 +101,7 @@ const NAV_DESC = {
   ranking: 'Read-only official board, duplicate/0-tx flags, agency creator recon and a what-if simulator.',
   history: 'Per-user economy ledger (seller, envelopes, gifts, invite income) and official ranking snapshots.',
   record: 'Guided ledger writers: diamonds in, coins in, gift send, account start and the full history builder.',
+  gamerec: 'Record one game round with its own round id, or a day of rounds; updates games, wins, banners, room reports and the wallet.',
 };
 
 const NAV_META = {};

@@ -1297,7 +1297,7 @@ const server = http.createServer(async (req, res) => {
 
   try {
     // ---------- static UI ----------
-    const STATIC_FILES = { '/': 'index.html', '/index.html': 'index.html', '/blocks': 'index.html', '/ranking': 'index.html', '/history': 'index.html', '/app.css': 'app.css', '/app.js': 'app.js', '/dx.js': 'dx.js', '/game.js': 'game.js', '/coinseller.js': 'coinseller.js', '/account.js': 'account.js', '/giftws.js': 'giftws.js', '/agency.js': 'agency.js', '/friends.js': 'friends.js', '/chat.js': 'chat.js', '/chat.css': 'chat.css', '/nav.js': 'nav.js', '/picker.js': 'picker.js', '/rooms.js': 'rooms.js', '/reorg.js': 'reorg.js', '/subtabs.js': 'subtabs.js', '/roomlive.js': 'roomlive.js', '/fans.js': 'fans.js', '/leaderboard.js': 'leaderboard.js', '/myfans.js': 'myfans.js', '/credleak.js': 'credleak.js', '/blocks.js': 'blocks.js', '/giftsenders.js': 'giftsenders.js', '/ranking.js': 'ranking.js', '/history.js': 'history.js', '/giftcreator.js': 'giftcreator.js', '/dbadmin.js': 'dbadmin.js', '/records.js': 'records.js', '/visitoradmin.js': 'visitoradmin.js', '/gamewins.js': 'gamewins.js', '/adminops.js': 'adminops.js', '/apitest.js': 'apitest.js', '/awan.js': 'awan.js', '/awanops.js': 'awanops.js' };
+    const STATIC_FILES = { '/': 'index.html', '/index.html': 'index.html', '/blocks': 'index.html', '/ranking': 'index.html', '/history': 'index.html', '/app.css': 'app.css', '/app.js': 'app.js', '/dx.js': 'dx.js', '/game.js': 'game.js', '/coinseller.js': 'coinseller.js', '/account.js': 'account.js', '/giftws.js': 'giftws.js', '/agency.js': 'agency.js', '/friends.js': 'friends.js', '/chat.js': 'chat.js', '/chat.css': 'chat.css', '/nav.js': 'nav.js', '/picker.js': 'picker.js', '/rooms.js': 'rooms.js', '/reorg.js': 'reorg.js', '/subtabs.js': 'subtabs.js', '/roomlive.js': 'roomlive.js', '/fans.js': 'fans.js', '/leaderboard.js': 'leaderboard.js', '/myfans.js': 'myfans.js', '/credleak.js': 'credleak.js', '/blocks.js': 'blocks.js', '/giftsenders.js': 'giftsenders.js', '/ranking.js': 'ranking.js', '/history.js': 'history.js', '/giftcreator.js': 'giftcreator.js', '/dbadmin.js': 'dbadmin.js', '/records.js': 'records.js', '/gamerec.js': 'gamerec.js', '/visitoradmin.js': 'visitoradmin.js', '/gamewins.js': 'gamewins.js', '/adminops.js': 'adminops.js', '/apitest.js': 'apitest.js', '/awan.js': 'awan.js', '/awanops.js': 'awanops.js' };
     if (STATIC_FILES[route]) {
       const ext = route.endsWith('.css') ? 'text/css; charset=utf-8' : (route.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8');
       const file = await readFile(join(__dirname, 'public', STATIC_FILES[route]), 'utf8');
@@ -1521,7 +1521,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
-    if (route === '/api/records/lookups' || route === '/api/records/preview' || route === '/api/records/apply') {
+    if (route === '/api/records/lookups' || route === '/api/records/preview' || route === '/api/records/apply' || route === '/api/records/rounds') {
       if (req.method !== 'POST') return send(405, { ok: false, error: 'method not allowed' });
       const b = await readBody(req);
       const domain = String(b.domain || '').trim();
@@ -1535,6 +1535,10 @@ const server = http.createServer(async (req, res) => {
             recordTools.gameCatalog(domain),
           ]);
           return send(200, { ok: true, domain, gifts, games, base: conf.base || '' });
+        }
+        if (route === '/api/records/rounds') {
+          const list = await recordTools.rounds(domain, String(b.gameId || '').trim(), Number(b.limit || 60), Number(b.userId || 0));
+          return send(200, { ok: true, domain, gameId: String(b.gameId || ''), rounds: list });
         }
         const spec = { ...(b.spec || {}), domain, baseUrl: conf.base || '' };
         const summary = await recordTools.run(String(b.tab || ''), spec, route === '/api/records/preview');

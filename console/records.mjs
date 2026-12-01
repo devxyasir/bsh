@@ -532,9 +532,13 @@ export function createRecordTools(dbCall) {
     if (!userId) throw new Error('user id required');
     const { coins } = await account(domain, userId);
     const current = num(coins.diamond_coins);
-    const mode = spec.mode === 'delta' ? 'delta' : 'target';
+    // Record-only rows document diamonds that were already earned and spent
+    // (for example a withdrawal the wallet has already been debited for), so
+    // they must not credit the balance a second time.
+    const credit = spec.credit !== false;
+    const mode = credit && spec.mode !== 'delta' ? 'target' : (credit ? 'delta' : 'record');
     const target = int(spec.amount);
-    let needed = mode === 'target' ? target - current : target;
+    let needed = !credit ? target : (mode === 'target' ? target - current : target);
     const warnings = [];
     if (needed <= 0) {
       return {
@@ -547,9 +551,11 @@ export function createRecordTools(dbCall) {
 
     const catalog = await giftCatalog(domain);
     if (!catalog.length) throw new Error('no gift catalogue on ' + domain);
+    const priceCap = num(spec.maxGiftPrice, 0);
+    const priced = priceCap > 0 ? catalog.filter((g) => g.price <= priceCap) : catalog;
     const chosen = Array.isArray(spec.giftIds) && spec.giftIds.length
-      ? catalog.filter((g) => spec.giftIds.map(String).includes(String(g.id)))
-      : catalog;
+      ? priced.filter((g) => spec.giftIds.map(String).includes(String(g.id)))
+      : priced;
     if (!chosen.length) throw new Error('selected gifts not found in the catalogue');
 
     const plan = planGiftRows(needed, chosen, { maxRows: int(spec.maxRows, 600) });
@@ -598,6 +604,7 @@ export function createRecordTools(dbCall) {
       tab: 'diamonds', userId,
       plan: {
         mode, target, current, needed, rows: rows.length, diamonds: total,
+        credit,
         senders: new Set(rows.map((r) => r.sender_id)).size,
         rooms: new Set(rows.map((r) => r.room_id).filter(Boolean)).size,
         from: fmt(from), to: fmt(to),
@@ -612,9 +619,14 @@ export function createRecordTools(dbCall) {
     const ins = await insertRows(domain, 'gift_transactions', rows);
     summary.written.gift_rows = ins.inserted;
     if (ins.errors.length) warnings.push(...ins.errors);
-    const wallet = await creditWallet(domain, userId, { diamond: total });
-    summary.written.wallet = wallet;
-    summary.written.exchanges = await reanchorExchanges(domain, userId);
+    if (credit) {
+      const wallet = await creditWallet(domain, userId, { diamond: total });
+      summary.written.wallet = wallet;
+      // Rewriting real exchange rows is opt-out: they may be settled history.
+      if (spec.reanchor !== false) summary.written.exchanges = await reanchorExchanges(domain, userId);
+    } else {
+      warnings.push('record-only rows: wallet left unchanged so existing withdrawals stay balanced');
+    }
     const cover = await ensureRoomCoverage(domain, userId, rows.map((r) => ({ roomId: r.room_id, at: r.created_at })));
     summary.written.room_coverage = cover.rows;
     summary.levelsAfter = await levelsOf(domain, userId);
@@ -625,10 +637,19 @@ export function createRecordTools(dbCall) {
 
   /* Round ids copied from the database for one game, newest first. Reusing the
      real round ids is what makes a new round look like it came from the same
-     game session history rather than a random string. */
-  async function roundIdsFor(domain, gameId) {
+     game session history rather than a random string. Rounds this user already
+     has are excluded, so a day set never books the same round twice. */
+  async function roundIdsFor(domain, gameId, userId = 0) {
     const pool = [];
     const seen = new Set();
+    if (userId) {
+      const mine = await selectAll(domain, 'game_transactions', [{ col: 'user_id', op: '=', value: userId }]);
+      const mineWins = (await hasTable(domain, 'game_match_wins'))
+        ? await selectAll(domain, 'game_match_wins', [{ col: 'user_id', op: '=', value: userId }])
+        : [];
+      for (const row of mine) seen.add(String(row.round_id || '').trim());
+      for (const row of mineWins) seen.add(String(row.round_id || '').trim());
+    }
     for (const table of ['game_transactions', 'game_match_wins']) {
       if (!(await hasTable(domain, table))) continue;
       const r = await call(domain, 'select', {
@@ -651,7 +672,7 @@ export function createRecordTools(dbCall) {
     if (!userId) throw new Error('user id required');
     const { user } = await account(domain, userId);
     const net = int(spec.amount);
-    if (!net) throw new Error('coin amount required');
+    if (!net && !int(spec.rounds, 0)) throw new Error('coin amount or a round count is required');
 
     const last = await call(domain, 'select', {
       table: 'game_transactions',
@@ -716,7 +737,7 @@ export function createRecordTools(dbCall) {
     const shuffledGames = shuffle(gameSeq);
 
     const roundPools = new Map();
-    for (const p of picks) roundPools.set(p.id, await roundIdsFor(domain, p.id));
+    for (const p of picks) roundPools.set(p.id, await roundIdsFor(domain, p.id, userId));
 
     const rooms = await roomsFor(domain, userId);
     const bigThreshold = Math.max(0, int(spec.bigThreshold, 50000));
@@ -751,7 +772,7 @@ export function createRecordTools(dbCall) {
       if (e.win) {
         if (stat) stat.wins++;
         wins.push({
-          event_key: sha256(orderId), provider: game.provider, user_id: userId,
+          event_key: winEventKey(game.provider, userId, game.id, roundId), provider: game.provider, user_id: userId,
           country_code: countryCode(user), game_id: game.id, round_id: roundId,
           order_id: orderId, win_coins: e.gross, wager: e.bet, created_at: at,
         });
@@ -929,9 +950,11 @@ export function createRecordTools(dbCall) {
 
     const catalog = await giftCatalog(domain);
     if (!catalog.length) throw new Error('no gift catalogue on ' + domain);
+    const priceCap = num(spec.maxGiftPrice, 0);
+    const priced = priceCap > 0 ? catalog.filter((g) => g.price <= priceCap) : catalog;
     const chosen = Array.isArray(spec.giftIds) && spec.giftIds.length
-      ? catalog.filter((g) => spec.giftIds.map(String).includes(String(g.id)))
-      : catalog;
+      ? priced.filter((g) => spec.giftIds.map(String).includes(String(g.id)))
+      : priced;
     if (!chosen.length) throw new Error('selected gifts not found in the catalogue');
 
     let receivers = Array.isArray(spec.receivers) ? spec.receivers.map(int).filter((x) => x > 0 && x !== userId) : [];
@@ -1188,7 +1211,264 @@ export function createRecordTools(dbCall) {
     return summary;
   }
 
-  const TABS = { diamonds, coins: coinsTab, send: sendTab, start: startTab };
+  /* ---------- tab: one game round ---------- */
+
+  const GAME_LEVEL_CACHE = new Map();
+
+  async function gameLevelTiers(domain) {
+    if (!GAME_LEVEL_CACHE.has(domain)) {
+      let tiers = [];
+      if (await hasTable(domain, 'game_winning_levels_config')) {
+        const rows = await selectAll(domain, 'game_winning_levels_config', [], 500);
+        tiers = rows
+          .map((r) => ({ level: int(r.level), target: num(r.target_coins) }))
+          .filter((t) => t.level >= 0)
+          .sort((a, b) => a.target - b.target);
+      }
+      GAME_LEVEL_CACHE.set(domain, tiers);
+    }
+    return GAME_LEVEL_CACHE.get(domain);
+  }
+
+  function levelFromTiers(tiers, coins) {
+    if (tiers.length) {
+      let lvl = 0;
+      for (const t of tiers) if (coins >= t.target) lvl = Math.max(lvl, t.level);
+      return lvl;
+    }
+    return Math.min(100, Math.floor(Math.max(0, coins) / 1500000));
+  }
+
+  async function gameLevelFor(domain, coins) {
+    return levelFromTiers(await gameLevelTiers(domain), coins);
+  }
+
+  // The app's game_win_helper builds the match-win key from provider, user,
+  // game and round, so use the same identity here.
+  const winEventKey = (provider, userId, gameId, roundId) =>
+    sha256([provider, userId, gameId, 'round:' + roundId].join('|'));
+
+  /* Real round ids for one game, newest first. Used by the UI picker so a new
+     row reuses an id that actually exists for that game. */
+  async function rounds(domain, gameId, limit = 60, userId = 0) {
+    const cap = Math.min(200, Math.max(1, int(limit, 60)));
+    const out = [];
+    const seen = new Set();
+    for (const table of ['game_transactions', 'game_match_wins']) {
+      if (!(await hasTable(domain, table))) continue;
+      const r = await call(domain, 'select', {
+        table,
+        filters: [{ col: 'game_id', op: '=', value: String(gameId) }],
+        limit: Math.min(500, Math.max(cap * 3, 60)),
+        order_by: 'id', order_dir: 'desc',
+      });
+      for (const row of r.data || []) {
+        const rid = String(row.round_id || '').trim();
+        if (!rid || seen.has(rid)) continue;
+        seen.add(rid);
+        out.push({
+          round_id: rid,
+          game_id: String(row.game_id),
+          user_id: int(row.user_id),
+          created_at: row.created_at,
+          win_coins: row.win_coins != null ? num(row.win_coins) : null,
+        });
+      }
+      if (out.length >= cap) break;
+    }
+    if (userId) {
+      const mine = await selectAll(domain, 'game_transactions', [{ col: 'user_id', op: '=', value: userId }]);
+      const used = new Set(mine.map((x) => String(x.round_id)));
+      for (const x of out) x.used_by_target = used.has(x.round_id);
+    }
+    return out.slice(0, cap);
+  }
+
+  async function gameRoundTab(spec, dryRun) {
+    const domain = spec.domain;
+    const userId = int(spec.userId);
+    if (!userId) throw new Error('user id required');
+    const { user, coins } = await account(domain, userId);
+    const warnings = [];
+
+    const catalog = await gameCatalog(domain);
+    const gameId = String(spec.gameId || '').trim();
+    if (!gameId) throw new Error('pick a game first');
+    const known = catalog.find((g) => String(g.id) === gameId);
+    const game = {
+      provider: String((known && known.provider) || spec.provider || 'leadercc'),
+      id: gameId,
+      name: String((known && known.name) || spec.gameName || gameId),
+      image: String((known && known.image) || spec.gameImage || ''),
+    };
+    if (!known) warnings.push('game ' + gameId + ' is not in the enabled games list; recording it anyway');
+
+    const roundId = String(spec.roundId || '').trim();
+    if (!roundId) throw new Error('round id required');
+    if (roundId.length > 128) throw new Error('round id is too long (max 128)');
+    const dup = await one(domain, 'game_transactions', [
+      { col: 'user_id', op: '=', value: userId },
+      { col: 'round_id', op: '=', value: roundId },
+    ]);
+    if (dup) throw new Error('round ' + roundId + ' is already recorded for this user (transaction ' + dup.id + ')');
+
+    const result = String(spec.result || 'win').toLowerCase() === 'loss' ? 'loss' : 'win';
+    const bet = Math.max(0, int(spec.bet));
+    if (!bet) throw new Error('bet amount required');
+    const payout = result === 'win' ? Math.max(0, int(spec.win)) : 0;
+    const net = payout - bet;
+    const at = parseDate(spec.at) || new Date();
+    if (at.getTime() > Date.now() + 5 * 60000) throw new Error('round time cannot be in the future');
+    const atStr = fmt(at);
+    const orderId = String(spec.orderId || '').trim() || rid19();
+    if (orderId.length > 128) throw new Error('order id is too long (max 128)');
+
+    const userCols = await cols(domain, 'users');
+    const hasGameCols = !!(userCols.game_winning_current_coins && userCols.game_winning_lifetime_coins && userCols.game_winning_level);
+    const last = await call(domain, 'select', {
+      table: 'game_transactions',
+      filters: [{ col: 'user_id', op: '=', value: userId }],
+      limit: 1, order_by: 'id', order_dir: 'desc',
+    });
+    const lastRow = (last.data || [])[0];
+    const hasBase = spec.baseBalance !== '' && spec.baseBalance != null;
+    const base = hasBase ? int(spec.baseBalance)
+      : (hasGameCols ? int(user.game_winning_current_coins)
+        : int(lastRow ? lastRow.new_balance : num(coins.gold_coins)));
+    const finalBalance = base + net;
+    if (finalBalance < 0) throw new Error('this round would push the game balance negative (' + finalBalance + ')');
+
+    const roomId = Math.max(0, int(spec.roomId));
+    const bigThreshold = Math.max(0, int(spec.bigThreshold, 50000));
+    const levelBefore = hasGameCols ? int(user.game_winning_level) : await gameLevelFor(domain, base);
+    const levelAfter = await gameLevelFor(domain, finalBalance);
+    const lifetime = (hasGameCols ? int(user.game_winning_lifetime_coins) : 0) + payout;
+
+    const tx = {
+      order_id: orderId, user_id: userId, game_id: game.id, round_id: roundId,
+      coins_change: net, type: net >= 0 ? 'win' : 'consume', new_balance: finalBalance, created_at: atStr,
+    };
+    const winRow = {
+      event_key: winEventKey(game.provider, userId, game.id, roundId),
+      provider: game.provider, user_id: userId, country_code: countryCode(user),
+      game_id: game.id, round_id: roundId, order_id: orderId, win_coins: payout,
+      wager: bet, created_at: atStr,
+    };
+    const isBig = payout > 0 && payout >= bigThreshold;
+    const announcement = isBig ? {
+      user_id: userId, user_name: user.name || '',
+      profile_url: absUrl(user.profile_url, spec.baseUrl),
+      country: user.country || '', country_code: countryCode(user),
+      game_id: game.id, game_name: game.name, game_image: game.image,
+      win_coins: payout, round_id: roundId, order_id: orderId, created_at: atStr,
+    } : null;
+    const adminLog = {
+      admin_id: int(spec.actorId, 1), user_id: userId, provider: game.provider,
+      game_id: game.id, game_name: game.name, game_image: game.image,
+      win_coins: payout, fee_percent: 0, fee_coins: 0, net_coins: net,
+      order_id: orderId, round_id: roundId, level_before: levelBefore, level_after: levelAfter,
+      created_at: atStr,
+    };
+    const report = roomId ? {
+      user_id: userId, report_type: 'game_settle', mg_id: game.id, room_id: roomId,
+      game_round_id: roundId,
+      report_data: JSON.stringify({
+        game_id: game.id, game_name: game.name, provider: game.provider,
+        bet, win: result === 'win' ? payout : 0, result, order_id: orderId,
+      }),
+      created_at: atStr,
+    } : null;
+
+    const summary = {
+      tab: 'round', userId,
+      plan: {
+        gameId: game.id, gameName: game.name, provider: game.provider,
+        roundId, orderId, result, bet, win: payout, net,
+        base, finalBalance, levelBefore, levelAfter,
+        bigWin: isBig, bigThreshold, roomId, at: atStr,
+      },
+      warnings,
+      written: {},
+      levelsBefore: await levelsOf(domain, userId),
+    };
+    if (dryRun) return summary;
+
+    const txIns = await insertRows(domain, 'game_transactions', [tx]);
+    summary.written.game_rows = txIns.inserted;
+    if (txIns.errors.length) warnings.push(...txIns.errors);
+
+    if (result === 'win' && payout > 0 && await hasTable(domain, 'game_match_wins')) {
+      const r = await insertRows(domain, 'game_match_wins', [winRow]);
+      summary.written.match_wins = r.inserted;
+      if (r.errors.length) warnings.push(...r.errors);
+    }
+    if (announcement && await hasTable(domain, 'game_win_announcements')) {
+      const r = await insertRows(domain, 'game_win_announcements', [announcement]);
+      summary.written.banner_logs = r.inserted;
+      if (r.errors.length) warnings.push(...r.errors);
+    }
+    if (await hasTable(domain, 'game_win_admin_logs')) {
+      const r = await insertRows(domain, 'game_win_admin_logs', [adminLog]);
+      summary.written.win_admin_logs = r.inserted;
+      if (r.errors.length) warnings.push(...r.errors);
+    }
+    if (result === 'win' && payout > 0 && await hasTable(domain, 'game_winning_level_ledger')) {
+      const ledger = {
+        user_id: userId, game_id: game.id, order_id: orderId, round_id: roundId,
+        win_coins: payout, level_before: levelBefore, level_after: levelAfter,
+        current_coins_before: base, current_coins_after: finalBalance, created_at: atStr,
+      };
+      const r = await insertRows(domain, 'game_winning_level_ledger', [ledger]);
+      summary.written.game_level_ledger = r.inserted;
+      if (r.errors.length) warnings.push(...r.errors);
+    }
+    if (report && await hasTable(domain, 'game_reports')) {
+      const r = await insertRows(domain, 'game_reports', [report]);
+      summary.written.room_reports = r.inserted;
+      if (r.errors.length) warnings.push(...r.errors);
+    }
+    if (await hasTable(domain, 'game_scores')) {
+      const row = await one(domain, 'game_scores', [
+        { col: 'user_id', op: '=', value: userId }, { col: 'game_id', op: '=', value: game.id },
+      ]);
+      if (row) {
+        const upd = await updateRows(domain, [{
+          table: 'game_scores',
+          filters: [{ col: 'id', op: '=', value: int(row.id) }],
+          fields: { score: num(row.score) + net, updated_at: atStr },
+        }]);
+        summary.written.game_scores = upd.applied;
+      } else {
+        const r = await insertRows(domain, 'game_scores', [{
+          user_id: userId, game_id: game.id, score: net, created_at: atStr, updated_at: atStr,
+        }]);
+        summary.written.game_scores = r.inserted;
+      }
+    }
+
+    const wallet = await creditWallet(domain, userId, { gold: net });
+    summary.written.wallet = wallet;
+    if (hasGameCols) {
+      const upd = await updateRows(domain, [{
+        table: 'users',
+        filters: [{ col: 'id', op: '=', value: userId }],
+        fields: {
+          game_winning_current_coins: finalBalance,
+          game_winning_lifetime_coins: lifetime,
+          game_winning_level: levelAfter,
+        },
+      }]);
+      summary.written.game_level = { applied: upd.applied, level: levelAfter, lifetime };
+    }
+    if (roomId) {
+      const cover = await ensureRoomCoverage(domain, userId, [{ roomId, at: atStr }]);
+      summary.written.room_coverage = cover.rows;
+    }
+    summary.levelsAfter = await levelsOf(domain, userId);
+    return summary;
+  }
+
+  const TABS = { diamonds, coins: coinsTab, send: sendTab, start: startTab, round: gameRoundTab };
 
   async function run(tab, spec, dryRun) {
     const fn = TABS[tab];
@@ -1202,5 +1482,5 @@ export function createRecordTools(dbCall) {
     return summary;
   }
 
-  return { run, giftCatalog, gameCatalog, tables };
+  return { run, giftCatalog, gameCatalog, rounds, tables };
 }

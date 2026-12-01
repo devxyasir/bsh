@@ -77,8 +77,12 @@ function recView() {
           <div><label>Mode</label><select id="rec_dia_mode">
             <option value="target">Reach total (target)</option><option value="delta">Add amount</option></select></div>
           <div><label>Diamonds</label><input id="rec_dia_amount" type="number" placeholder="25000000"></div>
+          <div><label>Record only</label><select id="rec_dia_record">
+            <option value="0">No — credit the wallet</option>
+            <option value="1">Yes — history only (already spent/withdrawn)</option></select></div>
           <div><label>Sender ids (blank = random)</label><input id="rec_dia_senders" placeholder="60080090,60071984"></div>
           <div><label>Random senders</label><input id="rec_dia_count" type="number" value="40"></div>
+          <div><label>Max gift price (0 = any)</label><input id="rec_dia_maxprice" type="number" value="0" placeholder="15000000"></div>
         </div>
         <div class="row">
           <div style="grid-column:1/-1;">
@@ -153,6 +157,7 @@ function recView() {
           <div><label>Receiver ids (blank = random)</label><input id="rec_send_recv" placeholder="70096129,50040833"></div>
           <div><label>Random receivers</label><input id="rec_send_count" type="number" value="5"></div>
           <div><label>Rows per receiver</label><input id="rec_send_rows" type="number" value="0"></div>
+          <div><label>Max gift price (0 = any)</label><input id="rec_send_maxprice" type="number" value="0" placeholder="15000000"></div>
         </div>
         <div class="row">
           <div style="grid-column:1/-1;">
@@ -320,7 +325,7 @@ function recGameSum() {
     : 'No games ticked.';
 }
 
-async /* Gift picker: checklist so it works the same on desktop and phone. */
+/* Gift picker: checklist so it works the same on desktop and phone. */
 function recRenderGiftList(containerId, sumId) {
   const el = document.getElementById(containerId);
   if (!el) return;
@@ -428,6 +433,8 @@ function recSpec(tab) {
       ...base,
       mode: recVal('rec_dia_mode') || 'target',
       amount: recNum('rec_dia_amount', 0),
+      credit: recVal('rec_dia_record') !== '1',
+      maxGiftPrice: recNum('rec_dia_maxprice', 0),
       senders: recIds('rec_dia_senders'),
       senderCount: recNum('rec_dia_count', 40),
       giftIds: recGiftPicks('rec_dia_giftlist'),
@@ -473,6 +480,7 @@ function recSpec(tab) {
       receivers: recIds('rec_send_recv'),
       receiverCount: recNum('rec_send_count', 5),
       giftIds: recGiftPicks('rec_send_giftlist'),
+      maxGiftPrice: recNum('rec_send_maxprice', 0),
       rowsPerReceiver: recNum('rec_send_rows', 200),
       from: recVal('rec_send_from'),
       to: recVal('rec_send_to'),
@@ -510,8 +518,9 @@ function recRender(tab, d) {
   const line = (k, v) => rows.push('<tr><th>' + recH(k) + '</th><td>' + v + '</td></tr>');
 
   if (tab === 'diamonds') {
-    line('Diamonds', recFmt(plan.diamonds) + ' · rows ' + recFmt(plan.rows) + ' · senders ' + recFmt(plan.senders));
-    line('Balance', recFmt(plan.current) + ' → <b>' + recFmt(plan.current + plan.diamonds) + '</b>');
+    line('Diamonds', recFmt(plan.diamonds) + ' · rows ' + recFmt(plan.rows) + ' · senders ' + recFmt(plan.senders) +
+      (plan.credit === false ? ' · <b>record only</b>' : ''));
+    line('Balance', recFmt(plan.current) + ' → <b>' + recFmt(plan.credit === false ? plan.current : plan.current + plan.diamonds) + '</b>');
     line('Rooms', recFmt(plan.rooms) + ' · ' + recH(plan.from) + ' → ' + recH(plan.to));
     if (written.gift_rows != null) line('Written', 'gift rows ' + written.gift_rows + ' · coverage ' + (written.room_coverage || 0) + ' · exchanges re-anchored ' + (written.exchanges || 0));
   }
