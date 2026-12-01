@@ -8,8 +8,8 @@ const RQN = { busy: false };
 
 function aomH(s) { return esc(s == null ? '' : String(s)); }
 function aomVal(id) { const el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; }
-function aomDomain() { const el = document.getElementById('aom_domain'); return (el && el.value) || 'bigstar'; }
-function rqnDomain() { const el = document.getElementById('rqn_domain'); return (el && el.value) || 'bigstar'; }
+function aomDomain() { const el = document.getElementById('aom_domain'); return (el && el.value) || window.APP_DOMAIN_KEY || 'bigstar'; }
+function rqnDomain() { const el = document.getElementById('rqn_domain'); return (el && el.value) || window.APP_DOMAIN_KEY || 'bigstar'; }
 async function aomCall(domain, action, payload) {
   const r = await fetch('/api/dbadmin/call', {
     method: 'POST', headers: { 'content-type': 'application/json' },
@@ -35,7 +35,7 @@ function aomCard() {
     '<code>agencies.user_id</code>, <code>created_by_admin_id</code>, <code>created_by_role</code> and moves the owner row in ' +
     '<code>agency_members</code>. Type <code>MOVE</code> to confirm.</p>' +
     '<div class="row">' +
-      '<div><label>Domain</label><select id="aom_domain" onchange="aomClear()"><option value="bigstar">Big Star</option><option value="fairy">Fairy Star</option></select></div>' +
+      '<div><label>Domain</label><select id="aom_domain" onchange="aomClear()">' + dbaDomainOptions() + '</select></div>' +
       '<div><label>Agency id</label><input id="aom_id" placeholder="12"></div>' +
       '<div><label>New owner user_id</label><input id="aom_owner" placeholder="60080090"></div>' +
       '<div style="display:flex;align-items:flex-end;"><button class="secondary" onclick="aomLoad()">Load agency</button></div>' +
@@ -110,7 +110,7 @@ function rqnCard() {
     '<p class="desc">Pending staff-role, agency creation, agency join and room-theme requests with approve/reject buttons, ' +
     'plus any user’s notifications and a direct notify form.</p>' +
     '<div class="row">' +
-      '<div><label>Domain</label><select id="rqn_domain" onchange="rqnLoad()"><option value="bigstar">Big Star</option><option value="fairy">Fairy Star</option></select></div>' +
+      '<div><label>Domain</label><select id="rqn_domain" onchange="rqnLoad()">' + dbaDomainOptions() + '</select></div>' +
       '<div style="display:flex;align-items:flex-end;gap:8px;"><button onclick="rqnLoad()">Load pending requests</button></div>' +
     '</div>' +
     '<div id="rqn_out" class="out"></div>' +

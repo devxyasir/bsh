@@ -1,0 +1,217 @@
+{
+  "captured_at": "20261130_071157",
+  "deleted_ids": [
+    81066,
+    81064,
+    80952,
+    80219,
+    80217,
+    80202,
+    80201,
+    80172,
+    80171,
+    80168,
+    80166,
+    80142,
+    80141,
+    79967,
+    79904,
+    79819,
+    79818,
+    79817,
+    79816,
+    77611,
+    77610
+  ],
+  "rows": [
+    {
+      "id": "77610",
+      "room_id": "606",
+      "user_id": "50025758",
+      "message": "🎁 test sent a Timeless ×100 gift to Awara!",
+      "message_type": "text",
+      "media_url": null,
+      "created_at": "2026-11-29 03:09:01"
+    },
+    {
+      "id": "77611",
+      "room_id": "606",
+      "user_id": "60088425",
+      "message": "🎁 OFFLINE sent a Timeless ×100 gift to Awara!",
+      "message_type": "text",
+      "media_url": null,
+      "created_at": "2026-11-29 03:09:04"
+    },
+    {
+      "id": "79816",
+      "room_id": "89",
+      "user_id": "90073882",
+      "message": "🎁 Awara Larka sent a Wonderful ×5 gift to Awara Larka!",
+      "message_type": "text",
+      "media_url": null,
+      "created_at": "2026-11-29 15:45:14"
+    },
+    {
+      "id": "79817",
+      "room_id": "89",
+      "user_id": "90073882",
+      "message": "🎁 Awara Larka sent a Wonderful ×5 gift to Awara Larka!",
+      "message_type": "text",
+      "media_url": null,
+      "created_at": "2026-11-29 15:45:14"
+    },
+    {
+      "id": "79818",
+      "room_id": "89",
+      "user_id": "90073882",
+      "message": "🎁 Awara Larka sent a Wonderful ×5 gift to 🇵🇰 𝑪𝑯𝑨𝑼𝑫𝑯𝑹𝒀!",
+      "message_type": "text",
+      "media_url": null,
+      "created_at": "2026-11-29 15:45:16"
+    },
+    {
+      "id": "79819",
+      "room_id": "89",
+      "user_id": "90073882",
+      "message": "🎁 Awara Larka sent a Wonderful ×5 gift to 🇵🇰 𝑪𝑯𝑨𝑼𝑫𝑯𝑹𝒀!",
+      "message_type": "text",
+      "media_url": null,
+      "created_at": "2026-11-29 15:45:20"
+    },
+    {
+      "id": "79904",
+      "room_id": "89",
+      "user_id": "90073882",
+      "message": "🎁 Awara Larka sent a Wonderful gift to Awara Larka!",
+      "message_type": "text",
+      "media_url": null,
+      "created_at": "2026-11-29 15:59:18"
+    },
+    {
+      "id": "79967",
+      "room_id": "89",
+      "user_id": "90073882",
+      "message": "🎁 Awara Larka sent a Wonderful ×2 gift to Awara Larka!",
+      "message_type": "text",
+      "media_url": null,
+      "created_at": "2026-11-29 16:09:25"
+    },
+    {
+      "id": "80141",
+      "room_id": "89",
+      "user_id": "90073882",
+      "message": "🎁 Awara Larka sent a Wonderful ×5 gift to 🇵🇰 𝑪𝑯𝑨𝑼𝑫𝑯𝑹𝒀!",
+      "message_type": "text",
+      "media_url": null,
+      "created_at": "2026-11-29 16:30:30"
+    },
+    {
+      "id": "80142",
+      "room_id": "89",
+      "user_id": "90073882",
+      "message": "🎁 Awara Larka sent a Wonderful ×5 gift to Awara Larka!",
+      "message_type": "text",
+      "media_url": null,
+      "created_at": "2026-11-29 16:30:32"
+    },
+    {
+      "id": "80166",
+      "room_id": "89",
+      "user_id": "90073882",
+      "message": "🎁 Awara Larka sent a Wonderful ×5 gift to 🇵🇰 𝑪𝑯𝑨𝑼𝑫𝑯𝑹𝒀!",
+      "message_type": "text",
+      "media_url": null,
+      "created_at": "2026-11-29 16:32:23"
+    },
+    {
+      "id": "80168",
+      "room_id": "89",
+      "user_id": "90073882",
+      "message": "🎁 Awara Larka sent a Wonderful ×5 gift to Awara Larka!",
+      "message_type": "text",
+      "media_url": null,
+      "created_at": "2026-11-29 16:32:26"
+    },
+    {
+      "id": "80171",
+      "room_id": "89",
+      "user_id": "90073882",
+      "message": "🎁 Awara Larka sent a Wonderful ×10 gift to 🇵🇰 𝑪𝑯𝑨𝑼𝑫𝑯𝑹𝒀!",
+      "message_type": "text",
+      "media_url": null,
+      "created_at": "2026-11-29 16:32:52"
+    },
+    {
+      "id": "80172",
+      "room_id": "89",
+      "user_id": "90073882",
+      "message": "🎁 Awara Larka sent a Wonderful ×10 gift to Awara Larka!",
+      "message_type": "text",
+      "media_url": null,
+      "created_at": "2026-11-29 16:32:55"
+    },
+    {
+      "id": "80201",
+      "room_id": "89",
+      "user_id": "90073882",
+      "message": "🎁 Awara Larka sent a Wonderful ×10 gift to 🇵🇰 𝑪𝑯𝑨𝑼𝑫𝑯𝑹𝒀!",
+      "message_type": "text",
+      "media_url": null,
+      "created_at": "2026-11-29 16:37:20"
+    },
+    {
+      "id": "80202",
+      "room_id": "89",
+      "user_id": "90073882",
+      "message": "🎁 Awara Larka sent a Wonderful ×10 gift to Awara Larka!",
+      "message_type": "text",
+      "media_url": null,
+      "created_at": "2026-11-29 16:37:23"
+    },
+    {
+      "id": "80217",
+      "room_id": "89",
+      "user_id": "90073882",
+      "message": "🎁 Awara Larka sent a Wonderful ×10 gift to 🇵🇰 𝑪𝑯𝑨𝑼𝑫𝑯𝑹𝒀!",
+      "message_type": "text",
+      "media_url": null,
+      "created_at": "2026-11-29 16:39:29"
+    },
+    {
+      "id": "80219",
+      "room_id": "89",
+      "user_id": "90073882",
+      "message": "🎁 Awara Larka sent a Wonderful ×10 gift to Awara Larka!",
+      "message_type": "text",
+      "media_url": null,
+      "created_at": "2026-11-29 16:39:31"
+    },
+    {
+      "id": "80952",
+      "room_id": "89",
+      "user_id": "90073882",
+      "message": "🎁 Awara Larka sent a Wonderful ×10 gift to Awara Larka!",
+      "message_type": "text",
+      "media_url": null,
+      "created_at": "2026-11-29 19:20:24"
+    },
+    {
+      "id": "81064",
+      "room_id": "89",
+      "user_id": "90073882",
+      "message": "🎁 Awara Larka sent a Ghoop Ghoop Marillion gift to 🇵🇰 𝑪𝑯𝑨𝑼𝑫𝑯𝑹𝒀!",
+      "message_type": "text",
+      "media_url": null,
+      "created_at": "2026-11-29 19:48:11"
+    },
+    {
+      "id": "81066",
+      "room_id": "89",
+      "user_id": "90073882",
+      "message": "🎁 Awara Larka sent a Ghoop Ghoop Marillion gift to Awara Larka!",
+      "message_type": "text",
+      "media_url": null,
+      "created_at": "2026-11-29 19:48:14"
+    }
+  ]
+}

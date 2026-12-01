@@ -15,7 +15,7 @@ function gwbDomain() {
   const el = document.getElementById('gw_domain');
   if (el && el.value) return el.value;
   if (window.DBA && DBA.domain) return DBA.domain;
-  return 'bigstar';
+  return window.APP_DOMAIN_KEY || 'bigstar';
 }
 async function gwbCall(action, payload) {
   const r = await fetch('/api/dbadmin/call', {
@@ -43,9 +43,7 @@ function gwbCard() {
     '<code>game_win_admin_logs</code>. Type <code>SEND</code> to confirm.</p>' +
 
     '<div class="row">' +
-      '<div><label>Domain</label><select id="gw_domain" onchange="gwbSetDomain()">' +
-        '<option value="bigstar">Big Star</option><option value="fairy">Fairy Star</option>' +
-      '</select></div>' +
+      '<div><label>Domain</label><select id="gw_domain" onchange="gwbSetDomain()">' + dbaDomainOptions() + '</select></div>' +
       '<div><label>Player user_id</label><input id="gw_uid" placeholder="60080090" onkeydown="if(event.key===\'Enter\')gwbLoadUser()"></div>' +
       '<div style="display:flex;align-items:flex-end;gap:8px;"><button class="secondary" onclick="gwbLoadUser()">Load player</button></div>' +
       '<div><label>Admin id (actor)</label><input id="gw_admin" value="4"></div>' +

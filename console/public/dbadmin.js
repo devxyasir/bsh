@@ -119,6 +119,37 @@ function dbaView() {
       </div>
 
       <div class="card">
+        <h3><span class="card-title-left">Admin accounts</span> <span class="chip warn">panel staff · real writes</span></h3>
+        <p class="desc">Manages the <code>admins</code> table of the selected domain. The password is hashed inside that
+        domain's own PHP (<code>password_hash</code>) and never stored in plain text. Each change writes an
+        <code>admin_logs</code> row with the acting admin id.</p>
+        <div class="row">
+          <div><label>Domain</label><select id="dba_adm_domain" onchange="dbaAdminsLoad()">${dbaDomainOptions()}</select></div>
+          <div style="display:flex;align-items:flex-end;gap:8px;"><button class="secondary" onclick="dbaAdminsLoad()">Reload admins</button></div>
+        </div>
+        <div id="dba_admins" class="out"><span class="log">Load a domain to list its panel accounts.</span></div>
+        <div class="row">
+          <div><label>New username</label><input id="dba_adm_user" placeholder="staff_name" autocomplete="off"></div>
+          <div><label>Password (min 8)</label><input id="dba_adm_pass" type="password" autocomplete="new-password"></div>
+          <div><label>Role</label><select id="dba_adm_role">
+            <option value="admin">admin (full)</option>
+            <option value="super_admin">super_admin (country)</option>
+            <option value="assistant_manager">assistant_manager</option>
+            <option value="sub_admin">sub_admin</option>
+            <option value="bd">bd</option>
+            <option value="cs_team">cs_team</option>
+            <option value="customer_service">customer_service</option>
+          </select></div>
+          <div><label>Country</label><input id="dba_adm_country" value="Global"></div>
+        </div>
+        <div class="inline" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+          <div><label>Acting admin id (audit)</label><input id="dba_adm_actor" value="1" inputmode="numeric" style="width:90px"></div>
+          <div style="display:flex;align-items:flex-end;"><button onclick="dbaAdminCreate()">Create admin</button></div>
+        </div>
+        <div id="dba_adm_out" class="out" style="margin-top:8px;"></div>
+      </div>
+
+      <div class="card">
         <h3><span class="card-title-left">User admin</span> <span class="chip accent">fetch → edit → confirm</span></h3>
         <div class="row">
           <div><label>User id or unique_user_id</label><input id="dba_uid" placeholder="60080090 or 55751533"></div>
@@ -272,6 +303,20 @@ function dbaView() {
 
 /* ---------- domains ---------- */
 
+// Shared domain picker options. Keys match .db-admin.json entries.
+const CONSOLE_DOMAINS = [
+  ['bigstar', 'Big Star'],
+  ['fairy', 'Fairy Star'],
+  ['king', 'King Star'],
+  ['sukoon', 'Sukoon Star'],
+];
+
+function dbaDomainOptions(selected) {
+  const want = selected || window.APP_DOMAIN_KEY || '';
+  return CONSOLE_DOMAINS.map(([k, label]) =>
+    '<option value="' + k + '"' + (k === want ? ' selected' : '') + '>' + label + '</option>').join('');
+}
+
 async function dbaLoadStatus() {
   const box = document.getElementById('dba_domains');
   const status = document.getElementById('dba_domain_status');
@@ -281,7 +326,9 @@ async function dbaLoadStatus() {
     const d = await r.json();
     DBA.domains = d.domains || {};
     const keys = Object.keys(DBA.domains);
-    if (keys.length && !DBA.domains[DBA.domain]) DBA.domain = keys[0];
+    // Prefer the domain the header is switched to, then keep the current pick.
+    if (window.APP_DOMAIN_KEY && DBA.domains[window.APP_DOMAIN_KEY]) DBA.domain = window.APP_DOMAIN_KEY;
+    else if (keys.length && !DBA.domains[DBA.domain]) DBA.domain = keys[0];
     box.innerHTML = keys.map(k => {
       const x = DBA.domains[k];
       return '<button class="' + (k === DBA.domain ? '' : 'secondary') + '" onclick="dbaSelectDomain(\'' + dbaH(k) + '\')">' +
@@ -293,6 +340,9 @@ async function dbaLoadStatus() {
       : dbaStatus('err', dbaH(x.error || 'not available'));
     if (x.available) dbaLoadTables();
     if (x.available) dbaLoadLookups();
+    const admSel = document.getElementById('dba_adm_domain');
+    if (admSel && DBA.domains[DBA.domain]) admSel.value = DBA.domain;
+    dbaAdminsLoad();
   } catch (e) {
     box.innerHTML = '<span class="status err">Status failed: ' + dbaH(e.message) + '</span>';
   }
@@ -942,3 +992,133 @@ function dbaMount() {
     if (++n > 200) clearInterval(t);
   }, 200);
 })();
+
+/* ---------- admin accounts (admins table per domain) ---------- */
+
+function dbaAdmDomain() {
+  const el = document.getElementById('dba_adm_domain');
+  return (el && el.value) || DBA.domain || 'bigstar';
+}
+
+function dbaAdmNote(kind, html) {
+  const el = document.getElementById('dba_adm_out');
+  if (!el) return;
+  el.innerHTML = '<div class="status ' + kind + '"><span class="dot"></span>' + html + '</div>';
+}
+
+function dbaAdmBase(domain) {
+  const d = (DBA.domains && DBA.domains[domain]) || {};
+  return d.base || '';
+}
+
+async function dbaAdminsLoad() {
+  const box = document.getElementById('dba_admins');
+  if (!box) return;
+  const domain = dbaAdmDomain();
+  box.innerHTML = '<span class="log">Loading ' + dbaH(domain) + ' admins…</span>';
+  try {
+    const r = await fetch('/api/admins?domain=' + encodeURIComponent(domain));
+    const d = await r.json().catch(() => ({ ok: false, error: 'bad JSON' }));
+    if (!r.ok || d.ok === false) throw new Error(d.error || ('HTTP ' + r.status));
+    const rows = d.data || [];
+    const schema = d.schema || {};
+    const head = '<div class="desc small">' + rows.length + ' account(s) on <b>' + dbaH(domain) + '</b>' +
+      (schema.has_password_alt ? ' · dual-password supported' : ' · no password_alt column') + '</div>';
+    const body = rows.map(a => {
+      const active = Number(a.is_active) !== 0;
+      return '<tr>' +
+        '<td>' + dbaH(a.id) + '</td>' +
+        '<td><b>' + dbaH(a.username) + '</b>' + (Number(a.has_password_alt) ? ' <span class="chip info">alt</span>' : '') + '</td>' +
+        '<td>' + dbaH(a.role) + '</td>' +
+        '<td>' + dbaH(a.country || '') + '</td>' +
+        '<td><span class="chip ' + (active ? 'ok' : 'err') + '">' + (active ? 'active' : 'off') + '</span></td>' +
+        '<td>' + dbaH(String(a.created_at || '').slice(0, 16)) + '</td>' +
+        '<td class="inline" style="gap:4px">' +
+          '<button class="secondary" onclick="dbaAdminPassword(' + Number(a.id) + ', \'' + dbaH(a.username).replace(/'/g, "\\'") + '\')">Password</button>' +
+          '<button class="secondary" onclick="dbaAdminToggle(' + Number(a.id) + ', ' + (active ? 0 : 1) + ')">' + (active ? 'Disable' : 'Enable') + '</button>' +
+          '<button class="secondary" onclick="dbaAdminDelete(' + Number(a.id) + ', \'' + dbaH(a.username).replace(/'/g, "\\'") + '\')">Delete</button>' +
+        '</td>' +
+      '</tr>';
+    }).join('');
+    box.innerHTML = head + (rows.length
+      ? '<div class="table-container" style="max-height:320px"><table class="table"><thead><tr><th>ID</th><th>Username</th><th>Role</th><th>Country</th><th>State</th><th>Created</th><th>Actions</th></tr></thead><tbody>' + body + '</tbody></table></div>'
+      : '<span class="log">No admin rows returned.</span>');
+  } catch (e) {
+    box.innerHTML = '<span class="status err"><span class="dot"></span>' + dbaH(e.message) + '</span>';
+  }
+}
+
+async function dbaAdminPost(domain, op, payload) {
+  const actorEl = document.getElementById('dba_adm_actor');
+  const r = await fetch('/api/admins', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ domain, op, payload, admin_id: actorEl ? Number(actorEl.value) || 1 : 1 }),
+  });
+  const d = await r.json().catch(() => ({ ok: false, error: 'bad JSON' }));
+  if (!r.ok || d.ok === false) throw new Error(d.error || ('HTTP ' + r.status));
+  return d;
+}
+
+async function dbaAdminCreate() {
+  const domain = dbaAdmDomain();
+  const username = (document.getElementById('dba_adm_user') || {}).value || '';
+  const password = (document.getElementById('dba_adm_pass') || {}).value || '';
+  const role = (document.getElementById('dba_adm_role') || {}).value || 'sub_admin';
+  const country = (document.getElementById('dba_adm_country') || {}).value || 'Global';
+  if (!username.trim() || password.length < 8) {
+    return dbaAdmNote('err', 'Username is required and the password must be at least 8 characters.');
+  }
+  dbaAdmNote('warn', 'Creating <b>' + dbaH(username.trim()) + '</b> as <b>' + dbaH(role) + '</b> on <b>' + dbaH(domain) + '</b>…');
+  try {
+    const d = await dbaAdminPost(domain, 'create', {
+      username: username.trim(), password, role, country: country.trim() || 'Global', is_active: 1,
+    });
+    const base = dbaAdmBase(domain);
+    dbaAdmNote('ok', 'Created <b>' + dbaH(d.username) + '</b> (id ' + dbaH(d.id) + ', role ' + dbaH(d.role) + ', ' + dbaH(d.country) + ').' +
+      (base ? ' Login: <code>' + dbaH(base) + '/admin/login/</code>' : ''));
+    const pw = document.getElementById('dba_adm_pass'); if (pw) pw.value = '';
+    dbaAdminsLoad();
+  } catch (e) {
+    dbaAdmNote('err', 'Create failed: ' + dbaH(e.message));
+  }
+}
+
+async function dbaAdminPassword(id, username) {
+  const domain = dbaAdmDomain();
+  const pw = prompt('New password for ' + username + ' (min 8 characters):');
+  if (!pw) return;
+  if (pw.length < 8) return dbaAdmNote('err', 'Password must be at least 8 characters.');
+  const alt = prompt('Optional second password (leave empty to clear):', '') || '';
+  try {
+    const d = await dbaAdminPost(domain, 'password', { id, password: pw, password_alt: alt });
+    dbaAdmNote('ok', 'Password updated for <b>' + dbaH(username) + '</b> on ' + dbaH(domain) + '.' +
+      (d.has_password_alt ? ' Second password is set.' : '') + ' Remember-tokens were cleared.');
+  } catch (e) {
+    dbaAdmNote('err', 'Password update failed: ' + dbaH(e.message));
+  }
+}
+
+async function dbaAdminToggle(id, nextActive) {
+  const domain = dbaAdmDomain();
+  try {
+    const d = await dbaAdminPost(domain, 'role', { id, is_active: nextActive ? 1 : 0 });
+    dbaAdmNote('ok', 'Admin ' + dbaH(id) + ' is now <b>' + (nextActive ? 'active' : 'disabled') + '</b>.');
+    dbaAdminsLoad();
+  } catch (e) {
+    dbaAdmNote('err', 'State change failed: ' + dbaH(e.message));
+  }
+}
+
+async function dbaAdminDelete(id, username) {
+  const domain = dbaAdmDomain();
+  const typed = prompt('Type DELETE to remove admin "' + username + '" (id ' + id + ') from ' + domain + ':');
+  if (typed !== 'DELETE') return dbaAdmNote('warn', 'Delete cancelled.');
+  try {
+    await dbaAdminPost(domain, 'delete', { id, confirm: 'DELETE' });
+    dbaAdmNote('ok', 'Deleted <b>' + dbaH(username) + '</b> (id ' + dbaH(id) + ') from ' + dbaH(domain) + '.');
+    dbaAdminsLoad();
+  } catch (e) {
+    dbaAdmNote('err', 'Delete failed: ' + dbaH(e.message));
+  }
+}

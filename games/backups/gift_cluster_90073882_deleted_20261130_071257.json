@@ -1,0 +1,83 @@
+{
+  "captured_at": "20261130_071257",
+  "gift_ids": [
+    190769,
+    190767,
+    190768
+  ],
+  "message_ids": [
+    80915,
+    80916,
+    80917
+  ],
+  "gifts": [
+    {
+      "id": "190767",
+      "sender_id": "90073882",
+      "receiver_id": "60065875",
+      "gift_id": "182",
+      "gift_name": "Wonderful",
+      "gift_price": "1000000.00",
+      "quantity": "1",
+      "coin_type": "gold",
+      "room_id": "89",
+      "seat_number": "2",
+      "created_at": "2026-11-29 19:12:03"
+    },
+    {
+      "id": "190768",
+      "sender_id": "90073882",
+      "receiver_id": "60065875",
+      "gift_id": "182",
+      "gift_name": "Wonderful",
+      "gift_price": "1000000.00",
+      "quantity": "1",
+      "coin_type": "gold",
+      "room_id": "89",
+      "seat_number": "2",
+      "created_at": "2026-11-29 19:12:03"
+    },
+    {
+      "id": "190769",
+      "sender_id": "90073882",
+      "receiver_id": "60065875",
+      "gift_id": "182",
+      "gift_name": "Wonderful",
+      "gift_price": "1000000.00",
+      "quantity": "1",
+      "coin_type": "gold",
+      "room_id": "89",
+      "seat_number": "2",
+      "created_at": "2026-11-29 19:12:03"
+    }
+  ],
+  "messages": [
+    {
+      "id": "80915",
+      "room_id": "89",
+      "user_id": "90073882",
+      "message": "🎁 Awara Larka sent a Wonderful gift to 🇵🇰 𝑪𝑯𝑨𝑼𝑫𝑯𝑹𝒀!",
+      "message_type": "text",
+      "media_url": null,
+      "created_at": "2026-11-29 19:12:03"
+    },
+    {
+      "id": "80916",
+      "room_id": "89",
+      "user_id": "90073882",
+      "message": "🎁 Awara Larka sent a Wonderful gift to 🇵🇰 𝑪𝑯𝑨𝑼𝑫𝑯𝑹𝒀!",
+      "message_type": "text",
+      "media_url": null,
+      "created_at": "2026-11-29 19:12:03"
+    },
+    {
+      "id": "80917",
+      "room_id": "89",
+      "user_id": "90073882",
+      "message": "🎁 Awara Larka sent a Wonderful gift to 🇵🇰 𝑪𝑯𝑨𝑼𝑫𝑯𝑹𝒀!",
+      "message_type": "text",
+      "media_url": null,
+      "created_at": "2026-11-29 19:12:03"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "account": 90073882,
+  "purpose": "Diamond balance reconciliation: remove seeded + removed-gift credits, keep only records that still exist",
+  "captured_at": "2026-11-30 02:47:20",
+  "before": {
+    "user_coins.diamond_coins": "207900000.00",
+    "users.diamond_coins": "319900000.00",
+    "user_coins.gold_coins": "32206469.00",
+    "users.gold_coins": "32206469.00",
+    "user_coins.updated_at": "2026-11-30 02:27:06",
+    "users.updated_at": "2026-11-30 02:46:18"
+  },
+  "target": {
+    "user_coins.diamond_coins": "10899550.00",
+    "users.diamond_coins": "10899550.00"
+  },
+  "delta": {
+    "diamond_coins": "-197000450.00"
+  },
+  "basis": {
+    "surviving_gift_diamonds": "1900000.00",
+    "seller_purchase_diamonds": "8999550.00",
+    "total_supported": "10899550.00",
+    "seeded_opening_estimate": "141000000.00",
+    "removed_gift_credits": "268000000.00",
+    "diamond_to_gold_exchange": "-100000000.00",
+    "approved_withdrawals": "-112000000.00",
+    "check": "141000000 + 268000000 + 10899550 - 100000000 - 112000000 = 207900000"
+  },
+  "restore_sql": [
+    "UPDATE user_coins SET diamond_coins = 207900000.00, updated_at = NOW() WHERE user_id = 90073882;",
+    "UPDATE users SET diamond_coins = 319900000.00, updated_at = NOW() WHERE id = 90073882;",
+    "DELETE FROM admin_coin_transactions WHERE id = <inserted_log_id>;"
+  ],
+  "after": {
+    "user_coins.diamond_coins": "10899550.00",
+    "users.diamond_coins": "10899550.00",
+    "user_coins.gold_coins": "32206469.00",
+    "user_coins.updated_at": "2026-11-30 02:48:27"
+  },
+  "admin_log_id": 37,
+  "applied_at": "2026-11-30 02:48:27",
+  "applied_by": "admin_id 1 via one-shot worker",
+  "verified": "User_Coins_Balance_API.php at 2026-11-30 02:49 returned gold_coins 32206469, diamond_coins 10899550, id_match true, can_exchange/can_use_wallet/can_withdraw all true"
+}

@@ -100,7 +100,8 @@
 const DOMAIN_IDS = {
   'https://bigstarvoice.online': '90099450',
   'https://fairystarvoice.online': '90073882',
-  'https://kingstarvoice.online': ''
+  'https://kingstarvoice.online': '80086938',
+  'https://sukoonstar.online': '10039044'
 };
 const DEFAULT_ID = '90099450';
 let CURRENT_ID = DEFAULT_ID;
@@ -159,6 +160,7 @@ async function initDomain() {
   try {
     const d = await (await fetch('/api/config')).json();
     const base = d.baseUrl || '';
+    window.APP_DOMAIN_KEY = d.domainKey || '';   // DB bridge key for the active domain
     const sel = document.getElementById('domainSwitch');
     if (sel && d.domains) {
       sel.innerHTML = d.domains.map(x => '<option value="' + x + '">' + x.replace('https://', '') + '</option>').join('');

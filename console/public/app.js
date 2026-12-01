@@ -1726,9 +1726,11 @@ function viewEditor() {
 }
 
 function mallDomainKey() {
+  if (window.APP_DOMAIN_KEY) return window.APP_DOMAIN_KEY;
   const b = String(window.APP_BASE || '').toLowerCase();
   if (b.includes('fairystar')) return 'fairy';
   if (b.includes('kingstar')) return 'king';
+  if (b.includes('sukoonstar')) return 'sukoon';
   return 'bigstar';
 }
 

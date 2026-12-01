@@ -37,6 +37,8 @@ const DB_ACTIONS = new Set([
   'ranking_review', 'app_setting', 'feedback_reply', 'sync_plans', 'lookups',
   'batch_insert', 'games_list', 'game_win_send', 'game_win_logs',
   'agency_move', 'requests_list', 'request_action', 'notifications_list', 'notify_user',
+  'admins_list', 'admin_create', 'admin_set_password', 'admin_set_role', 'admin_delete',
+  'file_delete',
 ]);
 
 async function dbAdminCall(domain, action, payload = {}) {
@@ -487,7 +489,21 @@ function loginPage(error, user) {
 }
 
 // Active upstream target. Switchable from the console header (/api/target).
-const DOMAINS = ['https://bigstarvoice.online', 'https://fairystarvoice.online', 'https://kingstarvoice.online'];
+const DOMAINS = [
+  'https://bigstarvoice.online',
+  'https://fairystarvoice.online',
+  'https://kingstarvoice.online',
+  'https://sukoonstar.online',
+];
+// Domain -> DB bridge key. One entry per install; the key must also exist in
+// .db-admin.json. Never fall back to another domain: a missing key would send
+// writes to the wrong database.
+const DOMAIN_KEYS = {
+  'https://bigstarvoice.online': 'bigstar',
+  'https://fairystarvoice.online': 'fairy',
+  'https://kingstarvoice.online': 'king',
+  'https://sukoonstar.online': 'sukoon',
+};
 let TARGET = CONFIG.baseUrl;
 
 function setTarget(v) {
@@ -495,6 +511,10 @@ function setTarget(v) {
   if (!/^https:\/\/[a-z0-9.-]+$/i.test(s)) return false;
   TARGET = s;
   return true;
+}
+
+function domainKeyFor(base = TARGET) {
+  return DOMAIN_KEYS[base] || '';
 }
 
 // Forward a request to the target backend.
@@ -1039,7 +1059,11 @@ async function bulkMoveAgencies({ agencies, targetUserId, dryRun, changeCreator,
       } catch (e) {}
     }
 
-    const dbDomain = /fairystar/i.test(TARGET) ? 'fairy' : (/kingstar/i.test(TARGET) ? 'king' : 'bigstar');
+    const dbDomain = domainKeyFor();
+    if (!dbDomain) {
+      results.push({ id, name, target, ok: false, error: 'no DB bridge mapped for ' + TARGET });
+      continue;
+    }
     let r;
     try {
       const payload = { agency_id: Number(id), user_id: Number(target) };
@@ -1253,7 +1277,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // ---------- data ----------
-    if (route === '/api/config') return send(200, { baseUrl: TARGET, domains: DOMAINS });
+    if (route === '/api/config') return send(200, { baseUrl: TARGET, domains: DOMAINS, domainKey: domainKeyFor(), domainKeys: DOMAIN_KEYS });
 
     if (route === '/api/users') {
       const q = url.searchParams;
@@ -1460,6 +1484,39 @@ const server = http.createServer(async (req, res) => {
       if (!DB_ACTIONS.has(action)) return send(400, { ok: false, error: 'action not allowed' });
       const payload = (b.payload && typeof b.payload === 'object') ? { ...b.payload } : {};
       delete payload.action;
+      try {
+        const r = await dbAdminCall(domain, action, payload);
+        return send(r.status || 200, r);
+      } catch (e) {
+        return send(502, { ok: false, error: e.message || String(e) });
+      }
+    }
+
+    if (route === '/api/admins') {
+      // Panel staff accounts per domain. Hashing happens inside the domain's
+      // own PHP bridge, so plain passwords never reach the database.
+      if (req.method === 'GET') {
+        const domain = String(url.searchParams.get('domain') || domainKeyFor()).trim();
+        if (!DB_ADMIN[domain]) return send(400, { ok: false, error: 'unknown domain: ' + domain });
+        try {
+          const r = await dbAdminCall(domain, 'admins_list', {});
+          return send(r.status || 200, r);
+        } catch (e) {
+          return send(502, { ok: false, error: e.message || String(e) });
+        }
+      }
+      if (req.method !== 'POST') return send(405, { ok: false, error: 'method not allowed' });
+      const b = await readBody(req);
+      const domain = String(b.domain || '').trim();
+      if (!DB_ADMIN[domain]) return send(400, { ok: false, error: 'unknown domain' });
+      const op = String(b.op || '').trim();
+      const action = { create: 'admin_create', password: 'admin_set_password', role: 'admin_set_role', delete: 'admin_delete' }[op];
+      if (!action) return send(400, { ok: false, error: 'unknown op' });
+      const actor = Number(b.admin_id);
+      const payload = {
+        ...(b.payload && typeof b.payload === 'object' ? b.payload : {}),
+        admin_id: Number.isFinite(actor) && actor > 0 ? actor : 1,
+      };
       try {
         const r = await dbAdminCall(domain, action, payload);
         return send(r.status || 200, r);
@@ -2060,7 +2117,7 @@ const server = http.createServer(async (req, res) => {
           GIFT_SENDERS.done = 0;
         }
       }
-      return send(200, { baseUrl: TARGET, domains: DOMAINS });
+      return send(200, { baseUrl: TARGET, domains: DOMAINS, domainKey: domainKeyFor(), domainKeys: DOMAIN_KEYS });
     }
 
     console.warn(`[404] ${req.method} ${route}${url.search || ''}`);
